@@ -49,16 +49,6 @@ then **Run anyway**.
 You can change them in **Settings > Shortcuts**. The [user guide](docs/USER_GUIDE.md) covers the rest, and it's also in
 the app under **Help**.
 
-## What hasn't been tested yet
-
-This is an early version, tested on one PC with an AMD graphics card. These haven't been tested:
-
-- Game capture with real games, including ones with anti-cheat. If a game blocks it, record **One window** or **Whole
-  monitor** instead.
-- Recording with NVIDIA cards. Intel's encoder isn't included for recording.
-- Windows 10.
-- 4K or 120 FPS while a demanding game runs.
-
 If something goes wrong, start with [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Building it yourself
