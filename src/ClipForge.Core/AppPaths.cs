@@ -19,6 +19,8 @@ public sealed record AppPaths(string DataRoot, string DefaultLibraryRoot, bool I
     public string ProfilesDirectory => Path.Combine(DataRoot, "profiles");
     /// <summary>Setups that were in use before a restore. Created by the first one.</summary>
     public string BackupDirectory => Path.Combine(DataRoot, "backups");
+    /// <summary>What the last update check found, and a downloaded update until it's installed.</summary>
+    public string UpdateDirectory => Path.Combine(DataRoot, "updates");
     /// <summary>Input Overlay presets the user added. Created when the first one is.</summary>
     public string InputOverlayPresetDirectory => Path.Combine(DataRoot, "plugins", "input-overlay", "presets");
     /// <summary>Opt-in Whisper models. Created only when the user gets one, so an unused feature leaves no folder.</summary>

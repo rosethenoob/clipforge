@@ -22,7 +22,7 @@ foreach ($folder in 'assets', 'docs', 'engine', 'installer', 'plugins', 'scripts
     robocopy (Join-Path $root $folder) (Join-Path $stage $folder) /E /XD bin obj build __pycache__ TestResults /XF *.user *.pyc /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying $folder failed ($LASTEXITCODE)." }
 }
-Copy-Item (Join-Path $root 'ClipForge.sln'), (Join-Path $root 'Directory.Build.props'), (Join-Path $root 'global.json'), (Join-Path $root '.editorconfig'), (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md') $stage
+Copy-Item (Join-Path $root 'ClipForge.sln'), (Join-Path $root 'Directory.Build.props'), (Join-Path $root 'global.json'), (Join-Path $root '.editorconfig'), (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md'), (Join-Path $root 'CHANGELOG.md') $stage
 # Working notes that aren't shared. .gitignore keeps the same files out of the GitHub repository.
 foreach ($note in 'ARCHITECTURE', 'CONVENTIONS', 'DESIGN_SYSTEM', 'LIMITATIONS', 'OFFLINE', 'TESTING') {
     Remove-Item (Join-Path $stage "docs\$note.md") -ErrorAction SilentlyContinue

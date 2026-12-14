@@ -35,7 +35,8 @@ ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.19041
 ; ClipForge holds this while it runs (SingleInstance.cs). Setup never closes it by itself: a clip or a recording could be in
 ; the middle of being saved.
-AppMutex=ClipForge.SingleInstance
+; The second one is held while ClipForge updates itself (UpdateInstaller.cs).
+AppMutex=ClipForge.SingleInstance,ClipForge.Updating
 CloseApplications=no
 WizardStyle=modern dynamic
 SetupIconFile={#SourcePath}\..\assets\clipforge.ico
@@ -68,7 +69,7 @@ Type: filesandordirs; Name: "{app}\licenses"; Check: IsUpdate
 
 [Files]
 ; README.txt says there's nothing to install, and the marker file tells package.ps1 it may delete the folder.
-Source: "{#PackageDir}\*"; DestDir: "{app}"; Excludes: "\README.txt,\.clipforge-dist,\portable.txt,\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PackageDir}\*"; DestDir: "{app}"; Excludes: "\README.txt,\.clipforge-dist,\portable.txt,\data,\.update"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\ClipForge.exe"
@@ -76,6 +77,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\ClipForge.exe"; Tasks: deskto
 
 [Run]
 Filename: "{app}\ClipForge.exe"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; What's left of an update that was downloaded but never installed (FolderUpdate.cs).
+Type: filesandordirs; Name: "{app}\.update"
 
 [UninstallRun]
 ; Start with Windows, and the administrator copy with its tasks. The app knows how to undo those (AdministratorSetup.cs).
@@ -92,8 +97,12 @@ begin
   Result := '';
   if CompareText(RemoveBackslashUnlessRoot(Folder), ExpandConstant('{commonpf64}\ClipForge')) = 0 then
     Result := 'ClipForge keeps this folder for running as administrator. Pick a different one.'
+#ifndef Trial
+  { A trial has the file on purpose: it keeps the trial away from the settings and library of the real ClipForge. }
   else if FileExists(AddBackslash(Folder) + 'portable.txt') then
-    Result := 'This folder has a portable ClipForge in it. Pick a different one.';
+    Result := 'This folder has a portable ClipForge in it. Pick a different one.'
+#endif
+  ;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -113,4 +122,31 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := FolderProblem(ExpandConstant('{app}'));
+end;
+
+{ ClipForge updates itself without Setup, so the uninstaller doesn't know the files an update added. FolderUpdate.cs lists them. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  App, Added: String;
+  Files: TArrayOfString;
+  I: Integer;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  App := ExpandConstant('{app}');
+  if not LoadStringsFromFile(App + '\added-files.txt', Files) then
+    Exit;
+  for I := 0 to GetArrayLength(Files) - 1 do
+  begin
+    { Only plain paths inside the folder, whatever the file says. }
+    if (Files[I] = '') or (Pos('..', Files[I]) > 0) or (Pos(':', Files[I]) > 0) then
+      Continue;
+    Added := App + '\' + Files[I];
+    DeleteFile(Added);
+    Added := ExtractFileDir(Added);
+    { Stops at the first folder that isn't empty. }
+    while (Length(Added) > Length(App)) and RemoveDir(Added) do
+      Added := ExtractFileDir(Added);
+  end;
+  DeleteFile(App + '\added-files.txt');
 end;

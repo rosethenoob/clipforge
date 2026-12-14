@@ -8,6 +8,7 @@ using System.Windows.Input;
 using ClipForge.App.ViewModels;
 using ClipForge.App.Views;
 using ClipForge.Core.Settings;
+using ClipForge.Core.Updates;
 
 namespace ClipForge.App.Services;
 
@@ -50,6 +51,7 @@ internal static partial class UiSnapshots
         ("general", ShowGeneralSettingsAsync),
         ("blur", BlurPartsAsync),
         ("sound", SeparateSoundsAsync),
+        ("updates", OfferUpdatesAsync),
     ];
 
     private static async Task SnapScenesAsync(Window window, MainViewModel viewModel, string directory, IReadOnlyCollection<string> only)
@@ -542,6 +544,108 @@ internal static partial class UiSnapshots
             && sessions.Selected!.BookmarkCount == 4 && sessions.Suggestions.Count == 0 && sessions.PreviewBookmark == sessions.Bookmarks[0] && sessions.HasPreview);
         sessions.StopPreview();
         await scene.SnapAsync("28b-Sessions-counts").ConfigureAwait(true);
+    }
+
+    /// <summary>Every state of the bar at the top and of Settings, Updates. Nothing here goes online.</summary>
+    private static async Task OfferUpdatesAsync(SceneContext scene)
+    {
+        var updates = scene.Services.Updates;
+        var view = scene.ViewModel.Settings.Updates;
+        var next = new Version(9, 8, 7);
+        async Task ShowCardAsync()
+        {
+            scene.ViewModel.CurrentPage = Page.Home;
+            scene.ViewModel.Settings.OpenAt = "Updates";
+            scene.ViewModel.CurrentPage = Page.Settings;
+            await Task.Delay(500).ConfigureAwait(true);
+        }
+
+        scene.ViewModel.CurrentPage = Page.Home;
+        scene.Check("no bar without an update", !view.ShowBanner && updates.Stage == UpdateStage.None);
+        scene.Check("a build from the source code can't update itself", !updates.CanInstall && updates.IsDevelopmentBuild);
+        await ShowCardAsync().ConfigureAwait(true);
+        await scene.SnapAsync("40a-Updates-none").ConfigureAwait(true);
+
+        foreach (var (name, stage, progress, problem) in new[]
+        {
+            ("available", UpdateStage.Available, 0.0, ""),
+            ("downloading", UpdateStage.Downloading, 0.43, ""),
+            ("ready", UpdateStage.Ready, 1, ""),
+            ("restart", UpdateStage.RestartOnly, 1, ""),
+            ("problem", UpdateStage.Failed, 0, "The download was damaged, so it was deleted. Try again, or get it from the download page."),
+            ("failed", UpdateStage.Failed, 0, ""),
+        })
+        {
+            updates.Pretend(stage, next, progress, problem);
+            scene.Check($"the bar shows ({name}): {view.Text}", view.ShowBanner);
+            await ShowCardAsync().ConfigureAwait(true);
+            await scene.SnapAsync($"40b-Updates-{name}").ConfigureAwait(true);
+        }
+
+        updates.Pretend(UpdateStage.Available, next);
+        view.OpenNotesCommand.Execute(null);
+        var releases = scene.ViewModel.Changelog.Releases;
+        scene.Check("What's new opens the page, with the update on top", scene.ViewModel.CurrentPage == Page.Changelog && releases[0] is { IsNewer: true, Release.VersionText: "9.8.7" });
+        scene.Check("and the older versions below, each once", releases.Count > 1 && releases.Skip(1).All(r => !r.IsNewer || r.Release.Version < next) && releases.DistinctBy(r => r.Release.Version).Count() == releases.Count);
+        await Task.Delay(500).ConfigureAwait(true);
+        await scene.SnapAsync("41a-Changelog").ConfigureAwait(true);
+
+        // The longest text and the most buttons in the smallest window.
+        var (width, height) = (scene.Window.Width, scene.Window.Height);
+        (scene.Window.Width, scene.Window.Height) = (scene.Window.MinWidth, scene.Window.MinHeight);
+        updates.Pretend(UpdateStage.Failed, next, 0, "The download was damaged, so it was deleted. Try again, or get it from the download page.");
+        scene.ViewModel.CurrentPage = Page.Clips;
+        await scene.SnapAsync("40c-Updates-small-problem").ConfigureAwait(true);
+        updates.Pretend(UpdateStage.Available, next);
+        await scene.SnapAsync("40d-Updates-small").ConfigureAwait(true);
+        await ShowCardAsync().ConfigureAwait(true);
+        await scene.SnapAsync("40d-Updates-small-settings").ConfigureAwait(true);
+        updates.Pretend(UpdateStage.None, next);
+        scene.ViewModel.CurrentPage = Page.Changelog;
+        await Task.Delay(500).ConfigureAwait(true);
+        await scene.SnapAsync("41b-Changelog-small").ConfigureAwait(true);
+        updates.Pretend(UpdateStage.Available, next);
+        (scene.Window.Width, scene.Window.Height) = (width, height);
+
+        scene.ViewModel.CurrentPage = Page.Editor;
+        await scene.SnapAsync("40e-Updates-editor").ConfigureAwait(true);
+        scene.ViewModel.CurrentPage = Page.Setup;
+        await scene.SnapAsync("40f-Updates-setup").ConfigureAwait(true);
+        view.Checks = false;
+        scene.Check("the check box in setup turns checks off, and is saved", view.Mode == UpdateMode.Off && scene.Services.GlobalSettings.Updates.Mode == UpdateMode.Off);
+        view.Checks = true;
+        scene.ViewModel.CurrentPage = Page.Home;
+
+        view.CloseBannerCommand.Execute(null);
+        scene.Check("closing hides it", !view.ShowBanner);
+        updates.Pretend(UpdateStage.Available, new Version(9, 9, 0));
+        scene.Check("a newer version brings it back", view.ShowBanner);
+        view.SilenceCommand.Execute(null);
+        updates.Pretend(UpdateStage.Available, new Version(9, 9, 1));
+        scene.Check("Don't show again is for good, and saved", !view.ShowBanner && !scene.Services.GlobalSettings.Updates.ShowBanner);
+        await scene.ViewModel.Settings.SaveCommand.ExecuteAsync(null).ConfigureAwait(true);
+        scene.Check("Save settings keeps that choice", !scene.Services.GlobalSettings.Updates.ShowBanner);
+        view.ShowsBanner = true;
+        scene.Check("and it can be undone", view.ShowBanner);
+
+        var appearance = scene.ViewModel.Settings.Appearance;
+        appearance.PickCommand.Execute(appearance.Groups.SelectMany(g => g.Cards).First(c => c.Theme.Id == "light"));
+        await ShowCardAsync().ConfigureAwait(true);
+        await scene.SnapAsync("40g-Updates-light").ConfigureAwait(true);
+        scene.ViewModel.CurrentPage = Page.Changelog;
+        await Task.Delay(500).ConfigureAwait(true);
+        await scene.SnapAsync("41c-Changelog-light").ConfigureAwait(true);
+        appearance.PickCommand.Execute(appearance.Groups.SelectMany(g => g.Cards).First(c => c.Theme.Id == Core.Appearance.Theme.DarkId));
+        scene.ViewModel.Settings.SimpleLayout = true;
+        await scene.ViewModel.Settings.SaveCommand.ExecuteAsync(null).ConfigureAwait(true);
+        await ShowCardAsync().ConfigureAwait(true);
+        await scene.SnapAsync("40h-Updates-simple").ConfigureAwait(true);
+        scene.ViewModel.CurrentPage = Page.Changelog;
+        await Task.Delay(500).ConfigureAwait(true);
+        await scene.SnapAsync("41d-Changelog-simple").ConfigureAwait(true);
+        scene.ViewModel.Settings.SimpleLayout = false;
+        await scene.ViewModel.Settings.SaveCommand.ExecuteAsync(null).ConfigureAwait(true);
+        updates.Pretend(UpdateStage.None, next);
     }
 
     private static async Task ShowCreditsAsync(SceneContext scene)

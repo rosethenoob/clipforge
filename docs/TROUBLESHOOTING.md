@@ -26,6 +26,8 @@ engine and app logs, and **Copy report** copies a summary you can paste into a m
 | **A controller overlay doesn't react, or lights up the wrong buttons** | Select the overlay on **Preview** and try another **Input mode**. Use XInput for Xbox controllers and controllers in X mode, DirectInput for PlayStation and older ones and for D mode. |
 | **ClipForge always runs as administrator, even with the setting off** | Windows does this when **Run this program as an administrator** is ticked in the Compatibility tab of `ClipForge.exe`'s properties. Programs set up that way may be blocked from starting when you sign in. Untick it and use the setting in ClipForge instead. |
 | **ClipForge doesn't start as administrator anymore** | Set **Run as administrator** to Off, save, choose it again and save. That makes the copy in `Program Files` and its scheduled tasks again. |
+| **An update didn't install** | Press **Try again** in **Settings > Updates**, or **Open download page** and run the new **ClipForge-Setup** yourself. Your clips and settings stay. The `app-` logs in the `logs` folder of ClipForge's data folder say what went wrong. A file that another program has open, such as a virus scanner, is the usual reason. |
+| **ClipForge doesn't say there's a new version** | Press **Check now** in **Settings > Updates**. Check that **Don't check** isn't picked there, and that the box for the bar is ticked. |
 | **An overlay says "Missing preset"** | Its files were removed from ClipForge's folder. Press **Change** to pick another one, or remove the overlay. |
 | **Settings went back to the defaults** | The settings file and the copy ClipForge keeps of it couldn't be read. If the file was damaged, it's still in the data folder as `settings.corrupt-<date>.json`. |
 

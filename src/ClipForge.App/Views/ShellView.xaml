@@ -19,15 +19,23 @@
         <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}"><views:DiagnosticsView ui:UiMotion.EnterFrom="10" /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:GuideViewModel}"><views:GuideView ui:UiMotion.EnterFrom="10" /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:CreditsViewModel}"><views:CreditsView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ChangelogViewModel}"><views:ChangelogView ui:UiMotion.EnterFrom="10" /></DataTemplate>
     </UserControl.Resources>
 
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Border x:Name="Navigation" Width="200" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+        <views:UpdateBanner Grid.ColumnSpan="2" DataContext="{Binding Settings.Updates}" ui:UiMotion.EnterFrom="-8"
+                            Visibility="{Binding ShowBanner, Converter={StaticResource VisibleWhen}}" />
+
+        <Border x:Name="Navigation" Grid.Row="1" Width="200" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
             <DockPanel Margin="6,10">
                 <Button x:Name="CollapseButton" DockPanel.Dock="Top" Style="{StaticResource IconButton}" Content="&#xE700;" Width="44" Height="36"
                         HorizontalAlignment="Left" Margin="0,0,0,12" Click="OnCollapse" Visibility="{StaticResource FullLayoutOnly}"
@@ -36,7 +44,9 @@
                 <StackPanel DockPanel.Dock="Bottom">
                     <RadioButton Style="{StaticResource NavButton}" Content="Help" ui:Ui.Glyph="&#xE897;" GroupName="Nav" ToolTip="How everything works. F1 opens the topic about the page you're on."
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Guide}" />
-                    <RadioButton Style="{StaticResource NavButton}" Content="Credits" ui:Ui.Glyph="&#xEB51;" GroupName="Nav" ToolTip="The people and projects ClipForge is built on"
+                    <RadioButton x:Name="ChangelogButton" Style="{StaticResource NavButton}" Content="What's new" ui:Ui.Glyph="&#xE81C;" GroupName="Nav" ToolTip="What changed in each version of ClipForge"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Changelog}" />
+                    <RadioButton x:Name="CreditsButton" Style="{StaticResource NavButton}" Content="Credits" ui:Ui.Glyph="&#xEB51;" GroupName="Nav" ToolTip="The people and projects ClipForge is built on"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Credits}" />
                     <RadioButton Style="{StaticResource NavButton}" Content="Diagnostics" ui:Ui.Glyph="&#xE9D9;" GroupName="Nav"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Diagnostics}" />
@@ -74,9 +84,13 @@
                             <TextBlock x:Name="StatusLabel" Text="{Binding Home.ShortStatus}" FontSize="{StaticResource FontSmall}" Foreground="{StaticResource TextMutedBrush}" />
                         </StackPanel>
                     </Button>
+                    <!-- The text is set in code: only the number fits next to the icons alone. -->
+                    <Button x:Name="VersionButton" Style="{StaticResource QuietButton}" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:Page.Changelog}"
+                            HorizontalContentAlignment="Left" FontSize="{StaticResource FontCaption}" Foreground="{StaticResource TextMutedBrush}" MinHeight="24" Height="24" Padding="12,0"
+                            ToolTip="The version you have. Click to see what's new in it." />
                 </StackPanel>
 
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="PagesScroller" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                     <RadioButton Style="{StaticResource NavButton}" Content="Home" ui:Ui.Glyph="&#xE80F;" GroupName="Nav"
                                  IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Home}" />
@@ -98,6 +112,6 @@
             </DockPanel>
         </Border>
 
-        <ContentControl Grid.Column="1" Content="{Binding CurrentView}" Focusable="False" />
+        <ContentControl Grid.Row="1" Grid.Column="1" Content="{Binding CurrentView}" Focusable="False" />
     </Grid>
 </UserControl>

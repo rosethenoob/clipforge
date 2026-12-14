@@ -100,9 +100,13 @@ public sealed partial class SetupViewModel : ObservableObject
     /// <summary>Raised when the wizard is finished or skipped; the shell goes to Home.</summary>
     public event Action? Closed;
 
-    public SetupViewModel(AppServices services)
+    /// <summary>Only its check box is used here. It's saved when it's clicked, whether setup is finished or skipped.</summary>
+    public UpdatesViewModel Updates { get; }
+
+    public SetupViewModel(AppServices services, UpdatesViewModel updates)
     {
         _services = services;
+        Updates = updates;
         services.Engine.LevelsReceived += levels => Formatting.OnUi(() => OnLevels(levels));
     }
 

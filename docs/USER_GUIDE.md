@@ -867,7 +867,7 @@ restore on a different PC, check the monitor, microphone and other audio devices
 
 ## Installing, updating and uninstalling
 
-<!-- topic: E896 | Settings/General | Get ClipForge, get a newer one, or remove it -->
+<!-- topic: E896 | Settings/Updates, Changelog | Get ClipForge, get a newer one, or remove it -->
 
 Run **ClipForge-Setup**. It installs ClipForge for your Windows account and doesn't need administrator rights. You need
 64-bit Windows 11, or Windows 10 version 2004 or newer.
@@ -877,8 +877,29 @@ click **More info**, then **Run anyway**.
 
 ### Update
 
-Quit ClipForge from its icon in the notification area, then run the newer **ClipForge-Setup**. Your clips, settings and
-library stay as they are.
+ClipForge checks GitHub once a day. When there's a newer version, a bar at the top of the window says so:
+
+- **Update now** downloads the files that changed, usually a few MB, in the background. The update installs the next time
+  ClipForge starts, or press **Restart and update** to do it right away.
+- **What's new** shows what changed in the new version, before you get it.
+- **Don't show again** turns the bar off for good. The **✕** only hides it until the next start.
+
+**Settings > Updates** has the same buttons, **Check now**, and the choice of what happens when there's a new version:
+
+- **Tell me**: the bar shows, and nothing is downloaded until you ask.
+- **Download it and install it the next time ClipForge starts**: you don't have to press anything. Downloads wait while
+  you're playing or recording.
+- **Don't check**: ClipForge only looks when you press **Check now**.
+
+Your clips, settings and library stay as they are. ClipForge only installs a version that its developer signed. If an
+update doesn't work, every file goes back to how it was, and the old version opens and tells you. **Try again** then
+downloads the whole package, about 250 MB.
+
+The version you have is at the bottom of the menu. Click it, or open **What's new**, to see what changed in every version.
+**Release page** opens one on GitHub.
+
+You can also update by hand: quit ClipForge from its icon in the notification area, then run the newer
+**ClipForge-Setup**. If you have version 0.1.0, you need to do this once, because it can't update itself.
 
 ### Uninstall
 
@@ -890,8 +911,11 @@ If ClipForge runs as administrator without asking, Windows asks for permission, 
 
 ### Use it without installing
 
-ClipForge also comes as a folder. Put it anywhere and run **ClipForge.exe**. To keep settings and the library in that
-folder too, create an empty file named `portable.txt` next to it.
+ClipForge also comes as a portable zip. Unzip it anywhere you can save files and run **ClipForge.exe**. Its settings and
+library index stay in the `data` folder in there, because the zip has a file named `portable.txt`. Delete that file if you
+want to use the settings of an installed ClipForge instead.
+
+Updates work the same way. To update it by hand, quit ClipForge and unzip the new version over the old folder.
 
 ## Closing ClipForge
 
@@ -907,7 +931,11 @@ quitting cancels it. To make the close button quit instead, turn off
 <!-- topic: E72E |  | What stays on your PC -->
 
 ClipForge works offline. It has no account and no telemetry, and it never uploads anything. Your clips,
-screenshots, voice and logs stay on your PC. The only time it goes online is when you choose to download a
-transcription model.
+screenshots, voice and logs stay on your PC. It goes online for two things:
+
+- Once a day it looks on GitHub for a new version, and downloads it if you want it. GitHub sees your IP address, as with
+  any website, but ClipForge doesn't send anything about you, your PC or your version. Turn it off under
+  **Settings > Updates**.
+- It downloads a transcription model when you choose one.
 
 The **Credits** page lists the people and projects ClipForge is built on. Its **Website** buttons open your browser.

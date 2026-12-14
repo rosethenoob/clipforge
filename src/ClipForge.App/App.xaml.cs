@@ -45,6 +45,8 @@ public partial class App : Application
     private bool _exiting;
     private Task _exit = Task.CompletedTask;
     private bool _askingToQuit;
+    /// <summary>What starts after everything is closed, if ClipForge quits to install an update.</summary>
+    private Action? _afterExit;
     private readonly DateTime _startedUtc = DateTime.UtcNow;
 
     /// <summary>Services for the few views that need them directly (null before startup finishes).</summary>
@@ -61,6 +63,13 @@ public partial class App : Application
             Shutdown(helperResult);
             return;
         }
+        if (UpdateInstaller.IsHelper(e.Args))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown; // its window closes before it's done
+            await UpdateInstaller.RunHelperAsync(e.Args);
+            Shutdown();
+            return;
+        }
         if (AdministratorSetup.IsUninstalling(e.Args))
         {
             await AdministratorSetup.CleanUpForUninstallAsync();
@@ -75,6 +84,12 @@ public partial class App : Application
 #endif
         var startHidden = e.Args.Contains(StartupRegistration.HiddenSwitch, StringComparer.OrdinalIgnoreCase);
         AdministratorSetup.WaitForPrevious(e.Args);
+        // Before administrator mode: that may go on with another copy, and this is the one that gets updated.
+        if (UpdateInstaller.IsInTheWay(e.Args) || (!EngineCommands.UseTestPicture && UpdateInstaller.InstallWaiting(startHidden)))
+        {
+            Shutdown();
+            return;
+        }
         var administratorProblem = "";
         if (!EngineCommands.UseTestPicture && AdministratorSetup.HandOver(startHidden, out administratorProblem))
         {
@@ -161,6 +176,7 @@ public partial class App : Application
             else
                 Dialogs.Tell("ClipForge couldn't restart itself", "Quit it from the icon in the notification area, then open it again.");
         };
+        mainViewModel.Settings.Updates.RestartRequested += () => _ = RestartToUpdateAsync();
         _window = new MainWindow(mainViewModel);
         _window.Closing += (_, args) =>
         {
@@ -189,6 +205,8 @@ public partial class App : Application
         _singleInstance.OnShowRequested(() => Formatting.OnUi(ShowMainWindow));
         if (administratorProblem.Length > 0)
             _overlay.ShowToast(administratorProblem, ToastKind.Info, TimeSpan.FromSeconds(8));
+        else if (_services.Updates.JustUpdatedTo is { } version && !startHidden)
+            _overlay.ShowToast($"ClipForge was updated to {version}. What's new in the menu has the changes.", ToastKind.Success, TimeSpan.FromSeconds(_services.Settings.Overlay.ToastSeconds));
 
         var capture = StartEngineAsync();
         var recovery = RecoverAsync();
@@ -213,6 +231,10 @@ public partial class App : Application
         _maintenance = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _maintenance.Tick += (_, _) => RunMaintenance();
         _maintenance.Start();
+        // Not while the first clip length is still filling up: starting capture is what matters right after a start.
+        await Task.Delay(TimeSpan.FromSeconds(30));
+        if (!_exiting)
+            await _services.Updates.TickAsync();
     }
 
     private void MarkTrayNoticeShown()
@@ -299,6 +321,7 @@ public partial class App : Application
         _ = Task.Run(() => ClipSavePipeline.PruneDumpCache(services.Paths.ReplayCacheDirectory, keep, DateTime.UtcNow));
         _ = Task.Run(BackUpLibrary);
         _ = StorageGuard.RunAsync(services, _actions!);
+        _ = services.Updates.TickAsync();
     }
 
     private void BackUpLibrary()
@@ -411,6 +434,23 @@ public partial class App : Application
         await ExitAsync();
     }
 
+    private async Task RestartToUpdateAsync()
+    {
+        if (_actions!.IsRecording && !Dialogs.Confirm("Stop recording and restart?", "ClipForge saves the session recording first, then closes, updates and opens again.",
+                "Stop and restart", cancel: "Keep recording"))
+            return;
+        var updates = _services!.Updates;
+        _afterExit = () =>
+        {
+            // Without an update to install, it's only a restart: the newer copy is there already, or the download was lost.
+            if (updates.Stage != Core.Updates.UpdateStage.Ready || !updates.Install())
+                AdministratorSetup.StartAgain();
+        };
+        await QuitAsync();
+        if (!_exiting)
+            _afterExit = null; // stayed open after all; quitting later is only quitting
+    }
+
     /// <summary>Closes everything in order. Later calls get the exit that's already running.</summary>
     private Task ExitAsync()
     {
@@ -446,7 +486,20 @@ public partial class App : Application
             _overlay?.Close();
             _window?.Close();
             _singleInstance?.Dispose();
+            StartAfterExit();
             Shutdown();
+        }
+    }
+
+    private void StartAfterExit()
+    {
+        try
+        {
+            _afterExit?.Invoke();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log("The update didn't start: " + ex);
         }
     }
 

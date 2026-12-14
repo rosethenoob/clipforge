@@ -35,6 +35,8 @@
                     <TextBlock Style="{StaticResource Note}" FontSize="14"
                                Text="ClipForge keeps the last moments of your game ready to save. Press one shortcut when something good happens, and it lands in your Library. Let's set it up. It takes about a minute." />
                     <TextBlock Style="{StaticResource Note}" Text="Everything stays on this PC. Nothing is uploaded." />
+                    <CheckBox Content="Check GitHub once a day for a new version" IsChecked="{Binding Updates.Checks}" Margin="0,16,0,0" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="You see a bar at the top of the window when there is one. Settings > Updates has more choices." />
                     <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
                         <Button Content="Let's go" Style="{StaticResource PrimaryButton}" Command="{Binding StartCommand}" />
                         <Button Content="Skip, use the defaults" Command="{Binding SkipCommand}" Margin="10,0,0,0" />

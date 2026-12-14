@@ -70,6 +70,8 @@ public sealed class AppServices : IAsyncDisposable
     public ShareCopies ShareCopies { get; }
     /// <summary>Opt-in local speech-to-text; inert until the user turns it on and gets a model.</summary>
     public TranscriptionService Transcription { get; }
+    /// <summary>New versions of ClipForge.</summary>
+    public UpdateService Updates { get; }
     /// <summary>Copies that fit under an upload limit.</summary>
     public ShareService Share { get; }
     public string EnginePath { get; }
@@ -158,6 +160,7 @@ public sealed class AppServices : IAsyncDisposable
             else
                 Silence.Reset();
         };
+        Updates = new UpdateService(this);
         Sounds.CustomSoundFailed += message => Clips.LogActivity("sound", message);
 
         // Persist migrated settings right away, so the file on disk says what
@@ -404,6 +407,17 @@ public sealed class AppServices : IAsyncDisposable
         SettingsChanged?.Invoke();
     }
 
+    /// <summary>Saves the choices about updates. Like the theme, they have nothing to do with capture.</summary>
+    /// <exception cref="IOException">The settings file can't be written; the old choice stays.</exception>
+    public void ChangeUpdateSettings(UpdateSettings updates)
+    {
+        var (validated, _) = SettingsValidator.Validate(GlobalSettings with { Updates = updates });
+        _settingsStore.Save(validated);
+        GlobalSettings = validated;
+        Settings = Settings with { Updates = validated.Updates };
+        SettingsChanged?.Invoke();
+    }
+
     /// <summary>False while a restore could cut off a save or a recording: it may restart capture.</summary>
     public bool CanRestoreSettings => !Engine.RecordingActive && Replay?.Pending is null or 0;
 
@@ -484,6 +498,7 @@ public sealed class AppServices : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Transcription.CancelAll();
+        await Updates.ShutDownAsync();
         await Share.ShutDownAsync();
         Hotkeys.Dispose();
         GameAudio.Dispose();

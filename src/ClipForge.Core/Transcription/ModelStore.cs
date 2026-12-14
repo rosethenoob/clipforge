@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace ClipForge.Core.Transcription;
 
 /// <summary>Thrown with a message that can be shown to the user as-is.</summary>
@@ -45,7 +43,7 @@ public sealed class ModelStore(string directory)
         var path = PathFor(model);
         if (!File.Exists(path) || new FileInfo(path).Length != model.SizeBytes)
             return false;
-        if (!string.Equals(await HashAsync(path, cancellationToken).ConfigureAwait(false), model.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(await FileTransfer.HashAsync(path, cancellationToken).ConfigureAwait(false), model.Sha256, StringComparison.OrdinalIgnoreCase))
             return false;
         await File.WriteAllTextAsync(MarkerFor(model), model.Sha256, cancellationToken).ConfigureAwait(false);
         return true;
@@ -61,7 +59,7 @@ public sealed class ModelStore(string directory)
         var length = new FileInfo(sourcePath).Length;
         var model = WhisperModels.All.FirstOrDefault(m => m.SizeBytes == length)
             ?? throw new ModelException("That file isn't one of the Whisper models ClipForge supports. Pick a ggml-…bin file from the whisper.cpp page.");
-        var hash = await HashAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        var hash = await FileTransfer.HashAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         if (!string.Equals(hash, model.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new ModelException($"That file is the size of the {model.Name} model but its contents don't match. It may be damaged or a different version. Try downloading it again.");
 
@@ -77,7 +75,7 @@ public sealed class ModelStore(string directory)
         {
             await using (var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true))
             await using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, useAsync: true))
-                await CopyWithProgressAsync(input, output, length, 0, progress, cancellationToken).ConfigureAwait(false);
+                await FileTransfer.CopyWithProgressAsync(input, output, length, 0, progress, cancellationToken).ConfigureAwait(false);
             File.Move(temporary, destination, overwrite: true);
         }
         catch
@@ -101,32 +99,6 @@ public sealed class ModelStore(string directory)
         TryDelete(MarkerFor(model)); // marker first: a half-deleted model never looks installed
         TryDelete(PathFor(model));
         TryDelete(PartialPathFor(model));
-    }
-
-    internal static async Task<string> HashAsync(string path, CancellationToken cancellationToken)
-    {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true);
-        return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
-    }
-
-    internal static async Task CopyWithProgressAsync(Stream input, Stream output, long total, long alreadyDone,
-        IProgress<double>? progress, CancellationToken cancellationToken)
-    {
-        var buffer = new byte[1 << 20];
-        var done = alreadyDone;
-        var lastReported = -1.0;
-        int read;
-        while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-            done += read;
-            var fraction = total > 0 ? Math.Clamp((double)done / total, 0, 1) : 0;
-            if (fraction - lastReported >= 0.005)
-            {
-                lastReported = fraction;
-                progress?.Report(fraction);
-            }
-        }
     }
 
     private static void TryDelete(string path)

@@ -329,11 +329,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     /// <summary>The themes. Saved on their own, not with this page's Save button.</summary>
     public AppearanceViewModel Appearance { get; }
+    public UpdatesViewModel Updates { get; }
 
     public SettingsViewModel(AppServices services)
     {
         _services = services;
         Appearance = new AppearanceViewModel(services);
+        Updates = new UpdatesViewModel(services);
         // Refill the device lists only when the engine BECOMES ready (first
         // start or a restart). StateChanged also fires for capture-target,
         // mute and replay changes every few seconds; reloading on each of

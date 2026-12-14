@@ -46,6 +46,9 @@ powershell -File scripts\package-portable.ps1
 # 4c. Source code to share next to it: dist\ClipForge-<version>-source.zip
 powershell -File scripts\package-source.ps1
 
+# 4d. For updates: the signed dist\ClipForge-update.json and dist\ClipForge-<version>-files.json. Last, because they describe the portable zip.
+powershell -File scripts\make-update-file.ps1
+
 # 5. End-to-end check against the package (uses your monitor; don't type while it runs)
 powershell -File scripts\e2e.ps1 -AppDir dist\ClipForge
 ```
@@ -58,12 +61,46 @@ the engine in `third_party\obs-dist` by walking up from its folder.
 `installer\ClipForge.iss` installs for the current Windows account, into `%LOCALAPPDATA%\Programs\ClipForge`.
 
 - `build-installer.ps1 -Trial` builds one with its own name and id. Use it to try changes without touching a real install.
-- For a new version, change `Version` in `Directory.Build.props`, then run steps 4, 4a and 4c. Never change `AppId` in the script:
-  it's how Setup finds the version to update.
+- Never change `AppId` in the script: it's how Setup finds the version to update.
 - Before the files are deleted, the uninstaller runs `ClipForge.exe --uninstall`, which undoes Start with Windows and
   administrator mode (`AdministratorSetup.cs`).
 - `package.ps1` puts the Visual C++ runtime in the package, because a fresh Windows doesn't have it.
 - To change the icon, replace `assets\clipforge.png` and run `scripts\make-icon.ps1`.
+
+## Releasing a new version
+
+1. Change `Version` in `Directory.Build.props`. It needs three numbers. Write what changed at the top of `CHANGELOG.md`. It's the
+   **What's new** page in the app and the text of the release, so write it for the people who use ClipForge.
+2. Run steps 4, 4a, 4c and 4d, in that order.
+3. Commit and push, then `gh release create v<version>` with the installer, the portable zip, the source zip and both
+   `.json` files, and `--notes-file dist\release-notes.md`. The tag has to be `v` and the version. Don't make it a
+   draft or a prerelease, because ClipForge doesn't see those. Upload everything in that one command: until the update files
+   are there, ClipForge thinks there's no update.
+
+ClipForge finds the new version within a day.
+
+Updates only download files that differ, so don't change what doesn't need to: a new FFmpeg or OBS build makes the update a lot
+bigger. Never replace the portable zip of a release that's out. The update files say where in it each file is.
+
+### The signing key
+
+ClipForge only installs what `ClipForge-update.json` describes, and only if it's signed with the private key that belongs to
+`assets\update-key.pem`. The private key is `%USERPROFILE%\.clipforge\update-key.private.pem`, made once with
+`make-update-file.ps1 -NewKey`.
+
+> **Back it up** somewhere that isn't this PC. If it's lost, nobody who has ClipForge gets another update except by downloading it
+> by hand. If somebody else gets it, they can sign updates too. Never put it in the repository, a package or a chat.
+
+If you build your own version of ClipForge from this source, make your own key and change `UpdateFeed` in
+`ClipForge.App.csproj` to your own releases page.
+
+### Trying out updates
+
+Build two versions that look for updates on your PC, with a key of their own:
+`package.ps1 -BuildOptions '-p:UpdateFeed=http://localhost:8123/releases','-p:UpdateKey=<public key file>'`. Sign the newer one with
+`scripts\update-file.cs`, and serve a folder laid out like GitHub: `releases\latest\download\ClipForge-update.json` and
+`releases\download\v<version>\<files>`. The server has to support range requests, or ClipForge downloads the whole
+zip. A trial install keeps its settings apart if you put a `portable.txt` in its folder.
 
 ## What `build-obs.ps1` does
 

@@ -8,6 +8,7 @@ using System.Security;
 using System.Security.Principal;
 using System.Threading.Tasks;
 using ClipForge.Core.Elevation;
+using ClipForge.Core.Updates;
 using Microsoft.Win32;
 
 namespace ClipForge.App.Services;
@@ -55,10 +56,12 @@ internal static partial class AdministratorSetup
     private static string ProtectedFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "ClipForge");
     private static string ProtectedExecutable => Path.Combine(ProtectedFolder, ExecutableName);
     private static string ApplicationFolder => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-    private static bool IsProtectedCopy => string.Equals(ApplicationFolder, ProtectedFolder, StringComparison.OrdinalIgnoreCase);
+    public static bool IsProtectedCopy => string.Equals(ApplicationFolder, ProtectedFolder, StringComparison.OrdinalIgnoreCase);
     private static bool IsPortable => File.Exists(Path.Combine(ApplicationFolder, "portable.txt"));
     /// <summary>Everything is in this folder, so a copy of it works on its own. Not so for a build from the source code.</summary>
-    private static bool IsComplete => File.Exists(Path.Combine(ApplicationFolder, "tools", "ffmpeg.exe")) && Directory.Exists(Path.Combine(ApplicationFolder, "engine"));
+    private static bool IsComplete => IsCompletePackage(ApplicationFolder);
+
+    public static bool IsCompletePackage(string folder) => File.Exists(Path.Combine(folder, "tools", "ffmpeg.exe")) && Directory.Exists(Path.Combine(folder, "engine"));
 
     /// <summary>Why a choice can't be picked, or "" if it can.</summary>
     public static string WhyNot(AdministratorMode mode)
@@ -249,7 +252,9 @@ internal static partial class AdministratorSetup
             DeleteFolder(old);
             Directory.CreateDirectory(fresh); // takes over the permissions of Program Files, and so does every file in it
             File.WriteAllText(Path.Combine(fresh, Marker), "Made by ClipForge (Settings, General, Run as administrator).");
-            foreach (var file in Directory.EnumerateFiles(ApplicationFolder, "*", SearchOption.AllDirectories))
+            // An update that's waiting there (FolderUpdate) isn't part of ClipForge yet.
+            var waiting = Path.Combine(ApplicationFolder, FolderUpdate.WorkFolder) + Path.DirectorySeparatorChar;
+            foreach (var file in Directory.EnumerateFiles(ApplicationFolder, "*", SearchOption.AllDirectories).Where(f => !f.StartsWith(waiting, StringComparison.OrdinalIgnoreCase)))
             {
                 var target = Path.Combine(fresh, Path.GetRelativePath(ApplicationFolder, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -441,7 +446,8 @@ internal static partial class AdministratorSetup
             case LaunchStep.AskWindows:
                 try
                 {
-                    Process.Start(new ProcessStartInfo(Environment.ProcessPath!, startHidden ? StartupRegistration.HiddenSwitch : "") { UseShellExecute = true, Verb = "runas" })?.Dispose();
+                    // The other switch because an update that started this one may not have closed yet (UpdateInstaller).
+                    Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"{UpdateInstaller.UpdatedSwitch} {(startHidden ? StartupRegistration.HiddenSwitch : "")}") { UseShellExecute = true, Verb = "runas" })?.Dispose();
                     return true;
                 }
                 catch (Win32Exception)

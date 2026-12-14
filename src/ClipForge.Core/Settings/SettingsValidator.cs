@@ -143,6 +143,8 @@ public static class SettingsValidator
             Plugins = plugins,
             Sessions = sessions,
             Appearance = ValidAppearance(input.Appearance),
+            // A value from a newer version or a hand edit must not turn into "download by itself".
+            Updates = input.Updates with { Mode = Enum.IsDefined(input.Updates.Mode) ? input.Updates.Mode : UpdateMode.Notify },
         };
         return (validated, corrections);
     }

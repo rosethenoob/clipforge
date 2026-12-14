@@ -1,0 +1,11 @@
+<Window x:Class="ClipForge.App.Views.UpdateProgressWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ClipForge" Width="380" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BackgroundBrush}" Foreground="{StaticResource TextBrush}" TextOptions.TextFormattingMode="Display">
+    <StackPanel Margin="24,20,24,24">
+        <TextBlock Text="Updating ClipForge…" FontSize="{StaticResource FontTitle}" FontFamily="{StaticResource UiFont}" />
+        <TextBlock Text="It opens by itself when it's done." Style="{StaticResource Muted}" Margin="0,4,0,14" />
+        <ProgressBar IsIndeterminate="True" Height="4" AutomationProperties.Name="Updating ClipForge" />
+    </StackPanel>
+</Window>

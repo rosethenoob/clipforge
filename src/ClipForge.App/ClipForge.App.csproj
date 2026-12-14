@@ -41,8 +41,24 @@
     <Resource Include="..\..\assets\clipforge.png" Link="Assets\ClipForge.png" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!--
+      Where updates come from and the key they're signed with (docs\BUILD.md). Fixed when ClipForge is built, so nothing on
+      a user's PC can point it somewhere else. A build that tries out updates passes its own for both.
+    -->
+    <UpdateFeed Condition="'$(UpdateFeed)' == ''">https://github.com/rosethenoob/clipforge/releases</UpdateFeed>
+    <UpdateKey Condition="'$(UpdateKey)' == ''">..\..\assets\update-key.pem</UpdateKey>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdateFeed" Value="$(UpdateFeed)" />
+    <EmbeddedResource Include="$(UpdateKey)" LogicalName="ClipForge.UpdateKey.pem" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- The user guide, shown on the Guide page. Embedded so it always matches this version and works offline. -->
     <EmbeddedResource Include="..\..\docs\USER_GUIDE.md" LogicalName="ClipForge.UserGuide.md" />
+    <!-- The What's new page. -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="ClipForge.Changelog.md" />
   </ItemGroup>
 </Project>

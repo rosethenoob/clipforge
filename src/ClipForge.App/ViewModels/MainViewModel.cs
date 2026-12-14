@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace ClipForge.App.ViewModels;
 
-public enum Page { Home, Preview, Clips, Sessions, Editor, Markup, Profiles, Settings, Diagnostics, Setup, Guide, Credits }
+public enum Page { Home, Preview, Clips, Sessions, Editor, Markup, Profiles, Settings, Diagnostics, Setup, Guide, Changelog, Credits }
 
 /// <summary>Shell: owns the page view models and which one is showing.</summary>
 public sealed partial class MainViewModel : ObservableObject
@@ -28,6 +28,8 @@ public sealed partial class MainViewModel : ObservableObject
     public GuideViewModel Guide { get; }
     public DiagnosticsViewModel Diagnostics { get; }
     public CreditsViewModel Credits { get; } = new();
+    /// <summary>What's new in each version.</summary>
+    public ChangelogViewModel Changelog { get; }
 
     public MainViewModel(AppServices services, ClipActions actions)
     {
@@ -38,10 +40,16 @@ public sealed partial class MainViewModel : ObservableObject
         Markup = new MarkupViewModel(services);
         Preview = new PreviewViewModel(services);
         Profiles = new ProfilesViewModel(services);
-        Setup = new SetupViewModel(services);
         Settings = new SettingsViewModel(services);
+        Setup = new SetupViewModel(services, Settings.Updates);
         Diagnostics = new DiagnosticsViewModel(services);
         Guide = new GuideViewModel(services);
+        Changelog = new ChangelogViewModel(services.Updates);
+        Settings.Updates.NotesRequested += () =>
+        {
+            Changelog.Refresh(); // the page may be open already, from before there was an update
+            CurrentPage = Page.Changelog;
+        };
         Guide.PlaceRequested += (page, section) =>
         {
             Settings.OpenAt = section;
@@ -170,12 +178,15 @@ public sealed partial class MainViewModel : ObservableObject
             Page.Settings => Settings,
             Page.Diagnostics => Diagnostics,
             Page.Guide => Guide,
+            Page.Changelog => Changelog,
             Page.Credits => Credits,
             _ => Home,
         };
         Preview.SetActive(value == Page.Preview);
         if (value != Page.Editor)
             Editor.Leave();
+        if (value == Page.Changelog)
+            Changelog.Refresh();
         if (value == Page.Diagnostics)
             Diagnostics.Refresh();
         if (value == Page.Editor)

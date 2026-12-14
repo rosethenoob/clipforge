@@ -27,6 +27,8 @@ You need 64-bit Windows 11, or Windows 10 version 2004 or newer.
 Windows may say **Windows protected your PC**, because the installer isn't signed. If you trust it, click **More info**,
 then **Run anyway**.
 
+[CHANGELOG.md](CHANGELOG.md) has what changed in each version.
+
 ## What it does
 
 - Saves the last 15 seconds to 3 minutes, or your own length. Right after a save you can extend the clip further back.
@@ -37,7 +39,11 @@ then **Run anyway**.
 - Has an editor for trimming, montages, vertical video, text, captions, blurs and transitions.
 - Takes screenshots and lets you mark them up.
 - Switches settings by game, and can show your keys or controller in your clips.
-- Turns speech into searchable text, if you download a model for it. That's the only time ClipForge goes online.
+- Turns speech into searchable text, if you download a model for it.
+- Tells you when there's a new version, and can install it for you.
+
+ClipForge only goes online to download those transcription models and, once a day, to check this GitHub page for a new
+version. The check sends nothing about you, and you can turn it off in **Settings > Updates**.
 
 ## Main shortcuts
 

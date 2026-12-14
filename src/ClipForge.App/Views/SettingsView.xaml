@@ -473,6 +473,48 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Updates. Saved right away, so nothing here waits for Save settings. -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Updates" Style="{StaticResource CardTitle}" />
+                        <StackPanel DataContext="{Binding Updates}">
+                            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite" />
+                            <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}" Height="4" Margin="0,8,0,0"
+                                         Visibility="{Binding IsDownloading, Converter={StaticResource VisibleWhen}}" AutomationProperties.Name="Download progress" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Content="{Binding ActionText}" Style="{StaticResource PrimaryButton}" Command="{Binding ActCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding ActionText, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="Stop" Command="{Binding StopCommand}" Margin="0,0,8,6" Visibility="{Binding IsDownloading, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="What's new" Command="{Binding OpenNotesCommand}" Margin="0,0,8,6" ToolTip="What changed in this version"
+                                        Visibility="{Binding HasNotes, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="Open download page" Command="{Binding OpenDownloadPageCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding HasFailed, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="Don't install it" Command="{Binding CancelInstallCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding CanCancelInstall, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="Check now" Command="{Binding CheckCommand}" Margin="0,0,0,6"
+                                        Visibility="{Binding IsDownloading, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding CheckResult}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,6"
+                                       AutomationProperties.LiveSetting="Assertive" Visibility="{Binding CheckResult, Converter={StaticResource VisibleWhen}}" />
+                            <WrapPanel>
+                                <TextBlock Text="{Binding VersionText}" Style="{StaticResource Muted}" Margin="0,0,16,0" />
+                                <TextBlock Text="{Binding LastCheckText}" Style="{StaticResource Muted}" />
+                            </WrapPanel>
+
+                            <TextBlock Text="When there's a new version" Margin="0,16,0,0" />
+                            <RadioButton Content="Tell me" GroupName="Updates" Margin="0,6,0,0"
+                                         IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=Notify}" />
+                            <RadioButton Content="Download it and install it the next time ClipForge starts" GroupName="Updates" Margin="0,6,0,0"
+                                         IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=Automatic}" />
+                            <RadioButton Content="Don't check" GroupName="Updates" Margin="0,6,0,0"
+                                         IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=Off}" />
+                            <CheckBox Content="Show a bar at the top of the window when ClipForge is out of date" IsChecked="{Binding ShowsBanner}" Margin="0,12,0,0" />
+                            <TextBlock Style="{StaticResource Note}"
+                                       Text="ClipForge checks GitHub once a day and sends nothing about you or your clips. Downloads wait while you're playing or recording. These choices are saved right away." />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
                 <!-- Backup -->
                 <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                     <StackPanel>

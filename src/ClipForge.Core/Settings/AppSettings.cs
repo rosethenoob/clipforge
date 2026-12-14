@@ -28,6 +28,24 @@ public sealed record AppSettings
     public PluginSettings Plugins { get; init; } = new();
     public SessionSettings Sessions { get; init; } = new();
     public AppearanceSettings Appearance { get; init; } = new();
+    public UpdateSettings Updates { get; init; } = new();
+}
+
+public enum UpdateMode
+{
+    /// <summary>Check once a day and say so. Nothing is downloaded until the user asks for it.</summary>
+    Notify,
+    /// <summary>Also download it, and install it the next time ClipForge starts.</summary>
+    Automatic,
+    /// <summary>Never go online for this, except when the user presses Check now.</summary>
+    Off,
+}
+
+public sealed record UpdateSettings
+{
+    public UpdateMode Mode { get; init; } = UpdateMode.Notify;
+    /// <summary>The bar at the top of the window. Settings shows the same thing whatever this says.</summary>
+    public bool ShowBanner { get; init; } = true;
 }
 
 /// <summary>Colors of the full layout. The simple layout keeps its own.</summary>

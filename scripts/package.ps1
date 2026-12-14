@@ -21,11 +21,15 @@
     Prerequisites: scripts\build-obs.ps1 and scripts\build-engine.ps1 have run,
     ffmpeg/ffprobe are on PATH (or pass -FfmpegDir).
 
+.PARAMETER BuildOptions
+    Extra options for dotnet publish. To try out updates: '-p:UpdateFeed=http://localhost:8123','-p:UpdateKey=C:\...\key.pem'
+
 .PARAMETER Zip
     Also create dist\ClipForge-<version>-portable.zip (package-portable.ps1).
 #>
 param(
     [string]$FfmpegDir = '',
+    [string[]]$BuildOptions = @(),
     [switch]$Zip
 )
 
@@ -61,7 +65,7 @@ Set-Content $marker 'created by scripts\package.ps1'
 
 Write-Host '==> Publishing the app (self-contained, win-x64)'
 dotnet publish (Join-Path $root 'src\ClipForge.App\ClipForge.App.csproj') -c Release -r win-x64 --self-contained true `
-    -p:PublishReadyToRun=true -p:DebugType=none -o $out --nologo -v q
+    -p:PublishReadyToRun=true -p:DebugType=none @BuildOptions -o $out --nologo -v q
 if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed.' }
 
 Write-Host '==> Copying the capture engine and OBS runtime'
@@ -132,7 +136,7 @@ Copy-Item (Join-Path $root 'docs\USER_GUIDE.md') (Join-Path $out 'USER_GUIDE.md'
 @"
 ClipForge $((Select-Xml -Path (Join-Path $root 'Directory.Build.props') -XPath '//Version').Node.InnerText)
 
-Run ClipForge.exe. There's nothing to install, and it doesn't need an internet connection.
+Run ClipForge.exe. There's nothing to install, and it works without an internet connection.
 Instant replay turns on by itself after a few seconds.
 
 - Press Alt+F10 to save a clip, Alt+F11 to extend your last clip, and Alt+F12 to
