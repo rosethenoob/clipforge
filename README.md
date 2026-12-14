@@ -1,3 +1,7 @@
+# Development
+
+ClipForge was primarily developed with assistance from Claude, which helped with implementation, debugging, and development workflows. The project was directed, tested, and refined by me. I still hope you enjoy this product. <3
+
 # ClipForge
 
 ClipForge is an instant replay app for Windows. It keeps the last stretch of your gameplay in memory, and when something
