@@ -1,0 +1,496 @@
+<UserControl x:Class="ClipForge.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:ClipForge.App.Views">
+    <!--
+      One page. Each card shows what most people change; everything else sits
+      in a collapsed "Advanced" expander at the bottom of the same card, so
+      related settings stay together.
+    -->
+    <UserControl.Resources>
+        <DataTemplate x:Key="EnumItem"><TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" /></DataTemplate>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="MinWidth" Value="280" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style x:Key="NumberBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Width" Value="100" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style x:Key="HotkeyBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Width" Value="170" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Margin" Value="0,4" />
+            <Setter Property="ToolTip" Value="Click, then press the keys you want. Backspace clears it." />
+            <Setter Property="views:HotkeyCapture.IsShortcutBox" Value="True" />
+        </Style>
+        <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource SectionTitle}">
+            <Setter Property="Margin" Value="0" />
+        </Style>
+        <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- Save bar -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="28,12">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Content="Undo changes" Command="{Binding RevertCommand}" Margin="0,0,8,0" />
+                    <Button Content="Save settings" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
+                </StackPanel>
+                <TextBlock Text="You have unsaved changes." DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,16,0"
+                           Foreground="{StaticResource WarningBrush}" Visibility="{Binding HasUnsavedChanges, Converter={StaticResource VisibleWhen}}" />
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+            </DockPanel>
+        </Border>
+
+        <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" ScrollChanged="OnScrollChanged">
+            <StackPanel x:Name="Cards" Margin="{StaticResource PagePadding}" MaxWidth="760" HorizontalAlignment="Left">
+                <TextBlock Text="Settings" Style="{StaticResource Heading}" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="16,10" BorderBrush="{StaticResource AccentBrush}"
+                        Visibility="{Binding ProfileNote, Converter={StaticResource VisibleWhen}}">
+                    <TextBlock Text="{Binding ProfileNote}" TextWrapping="Wrap" />
+                </Border>
+
+                <!-- Instant replay -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Instant replay" Style="{StaticResource CardTitle}" />
+                        <Label Content="Clip length (seconds)" />
+                        <TextBox Text="{Binding ClipSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+                        <TextBlock Style="{StaticResource Note}" Text="Saving a clip keeps this much of what just happened." />
+                        <Expander Header="Advanced">
+                            <StackPanel>
+                                <Label Content="Second clip length (seconds)" />
+                                <TextBox Text="{Binding SecondClipSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Second clip length in seconds" />
+                                <TextBlock Style="{StaticResource Note}" Text="For a second save shortcut with its own length. Pick the keys under Shortcuts, Advanced." />
+                                <Label Content="Extend window (seconds)" />
+                                <TextBox Text="{Binding ExtensionSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+                                <TextBlock Style="{StaticResource Note}" Text="How far back a saved clip can be extended. ClipForge keeps this much gameplay in memory." />
+                                <Label Content="Memory limit (MB)" />
+                                <TextBox Text="{Binding MaxBufferMegabytes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+                                <TextBlock Style="{StaticResource Note}" Text="{Binding MemoryEstimate}" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Capture -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="What to capture" Style="{StaticResource CardTitle}" />
+                        <Label Content="Source" />
+                        <ComboBox ItemsSource="{Binding CaptureSources}" SelectedItem="{Binding CaptureSource}" ItemTemplate="{StaticResource EnumItem}" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="Game capture records only the game, so pop-ups and other windows stay out of your clips. Some games with strict anti-cheat block it." />
+                        <CheckBox Content="Record my monitor while no game is found" IsChecked="{Binding FallbackToMonitor}" Margin="0,10,0,0" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="Home always shows which one is being recorded. Your monitor includes everything on screen, like notifications." />
+                        <Label Content="Monitor" />
+                        <ComboBox ItemsSource="{Binding Monitors}" SelectedItem="{Binding Monitor}" />
+                        <Expander Header="Advanced">
+                            <StackPanel>
+                                <Label Content="Capture method (monitor and window)" />
+                                <ComboBox ItemsSource="{Binding CaptureMethods}" SelectedValuePath="Value" SelectedValue="{Binding CaptureMethod}" DisplayMemberPath="Label" />
+                                <Label Content="Specific game or window" />
+                                <TextBox Text="{Binding WindowSpec}" />
+                                <TextBlock Style="{StaticResource Note}" Text="Leave this empty to capture whatever game is fullscreen." />
+                                <CheckBox Content="Show the mouse cursor" IsChecked="{Binding CaptureCursor}" Margin="0,10,0,0" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Quality -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Quality" Style="{StaticResource CardTitle}" />
+                        <Label Content="Quality" />
+                        <ComboBox ItemsSource="{Binding QualityPresetOptions}" SelectedItem="{Binding QualityPreset}" ItemTemplate="{StaticResource EnumItem}" />
+                        <TextBlock Style="{StaticResource Note}" Text="{Binding QualityEstimate}" FontSize="{StaticResource FontBody}" Foreground="{StaticResource TextBrush}" />
+                        <Label Content="Resolution" />
+                        <ComboBox ItemsSource="{Binding Resolutions}" SelectedItem="{Binding Resolution}" DisplayMemberPath="Label" />
+                        <Label Content="Frame rate" />
+                        <ComboBox ItemsSource="{Binding FpsOptions}" SelectedItem="{Binding Fps}" MinWidth="120" />
+                        <TextBlock Style="{StaticResource Note}" Text="120 fps only helps if your game and monitor run that fast." />
+                        <Expander Header="Advanced">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Note}" Text="Changing any of these switches Quality to Custom. Pick a preset again to reset them." />
+                                <Label Content="Encoder" />
+                                <ComboBox ItemsSource="{Binding Encoders}" SelectedItem="{Binding Encoder}" DisplayMemberPath="Label" />
+                                <TextBlock Style="{StaticResource Note}"
+                                           Text="Hardware encoders (NVIDIA, AMD, Intel) use a dedicated part of your graphics chip and barely affect game performance. CPU encoding works anywhere but costs frames." />
+                                <Label Content="Rate control" />
+                                <ComboBox ItemsSource="{Binding RateControls}" SelectedItem="{Binding RateControl}" ItemTemplate="{StaticResource EnumItem}" />
+                                <Label Content="Bitrate (Mbps)" />
+                                <TextBox Text="{Binding BitrateMbps, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}"
+                                         ToolTip="Higher looks better and makes bigger files." />
+                                <Label Content="Quality level (constant quality only, lower is better)" />
+                                <TextBox Text="{Binding Cqp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+                                <Label Content="Encoder preset" />
+                                <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding Preset}" MinWidth="160" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Audio -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Audio" Style="{StaticResource CardTitle}" />
+                        <CheckBox Content="Record game sound" IsChecked="{Binding DesktopEnabled}" Margin="0,10,0,0" />
+                        <Label Content="Game sound comes from" />
+                        <ComboBox ItemsSource="{Binding GameAudioModes}" SelectedItem="{Binding GameAudioMode}" DisplayMemberPath="Label" Width="360" HorizontalAlignment="Left" IsEnabled="{Binding DesktopEnabled}" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="With everything else on its own track, clips sound the way you heard them, and you can turn voice chat or music down later without touching the game. &quot;Just the game&quot; leaves other sound out. Both work whichever device the game plays on. Until a game is found, the device below is recorded." />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="If your sound goes through Wave Link, Voicemeeter or a similar mixer, pick &quot;Just the game&quot;. The mixer plays the game a second time, and that copy would count as everything else." />
+                        <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource WarningBrush}"
+                                   Text="This version of Windows can't record a single app's sound, so the device below is always used."
+                                   Visibility="{Binding ProcessAudioAvailable, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                        <Label Content="Output device" />
+                        <ComboBox ItemsSource="{Binding DesktopDevices}" SelectedItem="{Binding DesktopDevice}" IsEnabled="{Binding DesktopEnabled}" />
+                        <ProgressBar Style="{StaticResource LevelMeter}" Value="{Binding GameLevel, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource Note}" Text="{Binding GameLevelText}" Margin="0,3,0,0" />
+                        <Label Content="{Binding DesktopVolume}" ContentStringFormat="Game volume: {0:0}%" />
+                        <Slider Minimum="0" Maximum="200" Value="{Binding DesktopVolume}" Width="280" HorizontalAlignment="Left" IsEnabled="{Binding DesktopEnabled}" />
+
+                        <CheckBox Content="Record my microphone" IsChecked="{Binding MicEnabled}" Margin="0,18,0,0" />
+                        <Label Content="Microphone" />
+                        <ComboBox ItemsSource="{Binding MicDevices}" SelectedItem="{Binding MicDevice}" IsEnabled="{Binding MicEnabled}" />
+                        <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource WarningBrush}" Text="{Binding MicDeviceWarning}"
+                                   Visibility="{Binding MicDeviceWarning, Converter={StaticResource VisibleWhen}}" />
+                        <ProgressBar Style="{StaticResource LevelMeter}" Value="{Binding MicLevel, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource Note}" Text="{Binding MicLevelText}" Margin="0,3,0,0" />
+                        <Label Content="{Binding MicVolume}" ContentStringFormat="Microphone volume: {0:0}%" />
+                        <Slider Minimum="0" Maximum="200" Value="{Binding MicVolume}" Width="280" HorizontalAlignment="Left" IsEnabled="{Binding MicEnabled}" />
+                        <CheckBox Content="Start with the microphone muted" IsChecked="{Binding MicMuted}" IsEnabled="{Binding MicEnabled}" Margin="0,10,0,0" />
+                        <TextBlock Style="{StaticResource Note}" Text="The meters show the devices you've saved. Save to try a different one." />
+
+                        <Expander Header="Advanced">
+                            <StackPanel>
+                                <TextBlock Text="Separate app tracks" FontWeight="SemiBold" Margin="0,8,0,0" />
+                                <TextBlock Style="{StaticResource Note}"
+                                           Text="Give up to three apps, like Discord or Spotify, their own audio track. Set how loud each one records here, and you can still turn them down or off when you edit. With Everything playing on a device, the app is also in the game track, so turning its own track down won't remove it. If everything else has its own track, the apps you pick here take its place, and other apps are only in the full mix. Needs Windows 10 version 2004 or newer." />
+                                <ItemsControl ItemsSource="{Binding AppTracks}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <!-- Window titles can be very long ("[chrome.exe]: some page - YouTube - Google Chrome"),
+                                                 so the picker takes the full row and trims, with the whole name in a tooltip. -->
+                                            <Grid Margin="0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding DataContext.AppWindows, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                          SelectedItem="{Binding Window}" ToolTip="{Binding Window.Label}" MaxDropDownHeight="360"
+                                                          HorizontalAlignment="Stretch">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" MaxWidth="560" ToolTip="{Binding Label}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <Button Grid.Column="2" Content="Remove" Margin="8,0,0,0"
+                                                        Command="{Binding DataContext.RemoveAppTrackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" />
+                                                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+                                                    <Slider Minimum="0" Maximum="200" Value="{Binding Volume}" Width="220" VerticalAlignment="Center"
+                                                            IsMoveToPointEnabled="True" SmallChange="1" LargeChange="10"
+                                                            AutomationProperties.Name="{Binding Label, StringFormat='{}{0} volume'}" />
+                                                    <TextBlock Text="{Binding Volume, StringFormat='Volume: {0:0}%'}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                               Foreground="{StaticResource TextMutedBrush}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Add an app track" Command="{Binding AddAppTrackCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        IsEnabled="{Binding CanAddAppTrack}" />
+                                <TextBlock Style="{StaticResource Note}"
+                                           Text="Only apps that are running show up in the list. Adding or removing an app track restarts instant replay, so the last few seconds are cleared. Changing a volume doesn't." />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Shortcuts -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Shortcuts" Style="{StaticResource CardTitle}" />
+                        <TextBlock Style="{StaticResource Note}" Text="These work while you're in a game. Click a box and press the keys you want." />
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                            <Label Content="Save clip" />
+                            <TextBox Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeySave}" />
+                            <Label Grid.Row="1" Content="Mute or unmute mic" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeyMic}" />
+                        </Grid>
+                        <Expander Header="Advanced">
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                </Grid.RowDefinitions>
+                                <Label Grid.Row="6" Content="Save clip, second length" />
+                                <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeySaveSecond}" />
+                                <Label Content="Instant replay on/off" />
+                                <TextBox Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeyToggleReplay}" />
+                                <Label Grid.Row="1" Content="Extend last clip" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeyExtend}" />
+                                <Label Grid.Row="2" Content="Screenshot" />
+                                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeyScreenshot}" />
+                                <Label Grid.Row="3" Content="Bookmark (while recording)" />
+                                <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeyBookmark}" />
+                                <Label Grid.Row="4" Content="Start/stop session recording" />
+                                <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeyRecording}" />
+                                <Label Grid.Row="5" Content="Show/hide overlay" />
+                                <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource HotkeyBox}" Text="{Binding HotkeyOverlay}" />
+                            </Grid>
+                        </Expander>
+                        <TextBlock Text="{Binding ShortcutWarnings}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding ShortcutWarnings, Converter={StaticResource VisibleWhen}}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Session recording -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Session recording" Style="{StaticResource CardTitle}" />
+                        <CheckBox Content="Record the whole session when a game starts" IsChecked="{Binding AutoRecord}" Margin="0,10,0,0" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="It stops when you close the game. This only works with game capture, so your desktop is never recorded by itself." />
+                        <TextBlock Style="{StaticResource Note}" Text="{Binding SessionEstimate}" />
+                        <Label Content="Clips from bookmarks start this many seconds before" />
+                        <TextBox Text="{Binding BookmarkBeforeSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Seconds before a bookmark" />
+                        <Label Content="And end this many seconds after" />
+                        <TextBox Text="{Binding BookmarkAfterSeconds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Seconds after a bookmark" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Storage -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Storage" Style="{StaticResource CardTitle}" />
+                        <Label Content="Save clips to" />
+                        <DockPanel>
+                            <Button Content="Browse…" Command="{Binding BrowseLibraryCommand}" DockPanel.Dock="Right" Margin="8,0,0,0" />
+                            <TextBox Text="{Binding LibraryRoot}" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="Clips are ordinary MP4 files in folders by game and date, so you can open, copy or back them up like any other video." />
+                        <Expander Header="Advanced">
+                            <StackPanel>
+                                <Label Content="Keep at least this much free space (GB)" />
+                                <TextBox Text="{Binding MinFreeGb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+                                <Label Content="Maximum library size (GB, 0 = no limit)" />
+                                <TextBox Text="{Binding MaxLibraryGb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+                                <Label Content="Delete clips older than (days, 0 = keep forever)" />
+                                <TextBox Text="{Binding RetentionDays, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+                                <CheckBox Content="Let ClipForge delete old clips to stay within these limits" IsChecked="{Binding AutoCleanup}" Margin="0,10,0,0" />
+                                <TextBlock Style="{StaticResource Note}"
+                                           Text="The oldest clips go first. Favorites and protected clips are never deleted, and every deletion is listed in Diagnostics. With this off, ClipForge only warns you." />
+                                <Button Content="Preview what cleanup would delete" Click="OnPreviewCleanup" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Overlay -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Overlay" Style="{StaticResource CardTitle}" />
+                        <CheckBox Content="Show the overlay" IsChecked="{Binding OverlayEnabled}" Margin="0,10,0,0" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="The overlay never shows up in your clips. It appears over windowed and borderless games; Windows doesn't allow it over exclusive fullscreen." />
+                        <Label Content="Size" />
+                        <ComboBox ItemsSource="{Binding OverlaySizes}" SelectedItem="{Binding OverlaySize}" MinWidth="160" IsEnabled="{Binding OverlayEnabled}" />
+                        <Label Content="Position" />
+                        <ComboBox ItemsSource="{Binding OverlayCorners}" SelectedItem="{Binding OverlayCorner}" ItemTemplate="{StaticResource EnumItem}" IsEnabled="{Binding OverlayEnabled}" />
+                        <Expander Header="Advanced">
+                            <StackPanel IsEnabled="{Binding OverlayEnabled}">
+                                <TextBlock Text="What to show" FontWeight="SemiBold" Margin="0,8,0,4" />
+                                <CheckBox Content="Status all the time (replay and mic)" IsChecked="{Binding OverlayShowStatus}" />
+                                <CheckBox Content="Mic on or muted" IsChecked="{Binding OverlayShowMic}" Margin="22,4,0,4" IsEnabled="{Binding OverlayShowStatus}" />
+                                <CheckBox Content="Frame rate" IsChecked="{Binding OverlayShowFps}" Margin="22,4,0,4" IsEnabled="{Binding OverlayShowStatus}" />
+                                <CheckBox Content="Problems, like no audio or recording your monitor" IsChecked="{Binding OverlayShowWarnings}" />
+                                <CheckBox Content="Short messages after saving or muting" IsChecked="{Binding OverlayShowToasts}" />
+                                <TextBlock Style="{StaticResource Note}" Text="With the status turned off, the overlay stays hidden until there's a message or a problem." />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Transcription (opt-in; see WhisperModelRow for the three ways to get a model) -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Transcription" Style="{StaticResource CardTitle}" />
+                        <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap"
+                                   Text="Turn what's said in your clips into text you can read, search and save as captions. It runs on this PC with Whisper. Your audio never leaves it." />
+                        <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap"
+                                   Text="Transcription isn't included in this copy of ClipForge (whisper-cli.exe is missing from the tools folder)."
+                                   Visibility="{Binding TranscriptionAvailable, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                        <CheckBox x:Name="TranscriptionToggle" Content="Transcribe speech on this PC" IsChecked="{Binding TranscriptionEnabled}" Margin="0,10,0,0"
+                                  IsEnabled="{Binding TranscriptionAvailable}" />
+                        <StackPanel Visibility="{Binding TranscriptionEnabled, Converter={StaticResource VisibleWhen}}" Margin="0,8,0,0">
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap"
+                                       Text="Pick a model to use. Each model is a file you only need to get once: download it here from Hugging Face, open its page and download it yourself, or add a file you already have. Bigger models are more accurate but slower." />
+                            <ItemsControl ItemsSource="{Binding WhisperModels}" Focusable="False" Margin="0,6,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="Download" Command="{Binding DownloadCommand}" Margin="6,0,0,0"
+                                                            Visibility="{Binding CanGet, Converter={StaticResource VisibleWhen}}"
+                                                            ToolTip="Download from huggingface.co. You'll see the size and confirm first." />
+                                                    <Button Content="Open download page" Command="{Binding OpenPageCommand}" Margin="6,0,0,0"
+                                                            Visibility="{Binding CanGet, Converter={StaticResource VisibleWhen}}"
+                                                            ToolTip="Opens the file's page in your browser, so you can download it yourself." />
+                                                    <Button Content="Add a file…" Command="{Binding ImportCommand}" Margin="6,0,0,0"
+                                                            Visibility="{Binding CanGet, Converter={StaticResource VisibleWhen}}"
+                                                            ToolTip="Use a model file you downloaded. ClipForge checks it's the right one and copies it in." />
+                                                    <Button Content="Stop" Command="{Binding CancelDownloadCommand}" Margin="6,0,0,0"
+                                                            Visibility="{Binding IsDownloading, Converter={StaticResource VisibleWhen}}" />
+                                                    <Button Content="Delete" Command="{Binding DeleteCommand}" Margin="6,0,0,0"
+                                                            Visibility="{Binding IsInstalled, Converter={StaticResource VisibleWhen}}" />
+                                                </StackPanel>
+                                                <RadioButton GroupName="WhisperModel" IsChecked="{Binding IsChosen}" IsEnabled="{Binding IsInstalled}"
+                                                             VerticalAlignment="Top" Margin="0,2,8,0" AutomationProperties.Name="{Binding Name}"
+                                                             ToolTip="Uses this model. Download or add it first." />
+                                                <StackPanel>
+                                                    <TextBlock>
+                                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Size, Mode=OneWay}" Foreground="{StaticResource TextMutedBrush}" /><Run Text="  ·  " Foreground="{StaticResource TextMutedBrush}" /><Run Text="{Binding State, Mode=OneWay}" Foreground="{StaticResource TextMutedBrush}" />
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding Details}" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                                                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="4" Margin="0,4,0,0"
+                                                                 Visibility="{Binding IsDownloading, Converter={StaticResource VisibleWhen}}" />
+                                                    <TextBlock Text="{Binding Error}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap"
+                                                               Visibility="{Binding Error, Converter={StaticResource VisibleWhen}}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="{Binding ModelsDiskUse}" Style="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                                <Button Content="Open models folder" Command="{Binding OpenModelsFolderCommand}" Margin="10,0,0,0" />
+                            </StackPanel>
+                            <Label Content="Language" Margin="0,10,0,0" />
+                            <ComboBox ItemsSource="{Binding TranscriptionLanguages}" SelectedItem="{Binding TranscriptionLanguage}" DisplayMemberPath="Label" Width="280" HorizontalAlignment="Left" />
+                            <Label Content="Whose voice" />
+                            <ComboBox ItemsSource="{Binding TranscriptionSources}" SelectedItem="{Binding TranscriptionSource}" Width="280" HorizontalAlignment="Left">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}, ConverterParameter=voice}" /></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap"
+                                       Text="Just my mic uses the separate mic track in ClipForge recordings, so game sound doesn't get in the way. Clips without one use everything." />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Appearance -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Appearance" Style="{StaticResource CardTitle}" />
+                        <views:AppearanceView DataContext="{Binding Appearance}" Visibility="{StaticResource FullLayoutOnly}" Margin="0,4,0,8" />
+                        <TextBlock Style="{StaticResource Note}" Text="The simple layout has its own colors. Turn it off to pick a theme." Visibility="{StaticResource SimpleLayoutOnly}" />
+                        <CheckBox x:Name="SimpleLayoutToggle" Content="Use the simple layout" IsChecked="{Binding SimpleLayout}" Margin="0,10,0,0" />
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="A plainer look with a text-only menu and a shorter Home page. Nothing else changes: every feature, shortcut and clip stays where it is." />
+                    </StackPanel>
+                </Border>
+
+                <!-- General -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="General" Style="{StaticResource CardTitle}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="Run setup again" Command="{Binding RunSetupCommand}"
+                                    ToolTip="Walks through capture, quality, sound and the save shortcut, with a short test." />
+                            <TextBlock Text="Pick the basics again and run a quick test." Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                        </StackPanel>
+                        <CheckBox Content="Start ClipForge when I sign in to Windows" IsChecked="{Binding StartWithWindows}" Margin="0,10,0,0" />
+                        <TextBlock Style="{StaticResource Note}" Text="It starts in the notification area without opening this window." />
+                        <TextBlock Style="{StaticResource Note}" Text="{Binding StartupNote}" Foreground="{StaticResource WarningBrush}"
+                                   Visibility="{Binding StartupNote, Converter={StaticResource VisibleWhen}}" />
+                        <Label Content="Run as administrator" />
+                        <ComboBox ItemsSource="{Binding AdministratorModes}" SelectedItem="{Binding Administrator}" ItemTemplate="{StaticResource EnumItem}" AutomationProperties.Name="Run as administrator" />
+                        <TextBlock Style="{StaticResource Note}" Text="{Binding AdministratorNote}" />
+                        <TextBlock Style="{StaticResource Note}" Text="{Binding AdministratorProblem}" Foreground="{StaticResource WarningBrush}"
+                                   Visibility="{Binding AdministratorProblem, Converter={StaticResource VisibleWhen}}" />
+                        <CheckBox Content="Turn on instant replay when ClipForge starts" IsChecked="{Binding StartReplayOnLaunch}" Margin="0,10,0,0" />
+                        <CheckBox Content="Play a sound when a clip saves or the mic is muted" IsChecked="{Binding PlaySounds}" Margin="0,10,0,0" />
+                        <TextBlock Style="{StaticResource Note}" Text="Useful in exclusive fullscreen games, where the overlay can't show." />
+                        <Label Content="{Binding SoundVolume}" ContentStringFormat="Sound volume: {0:0}%" />
+                        <Slider Minimum="0" Maximum="100" Value="{Binding SoundVolume}" Width="280" HorizontalAlignment="Left" IsEnabled="{Binding PlaySounds}" />
+                        <Expander Header="Advanced">
+                            <StackPanel>
+                                <Label Content="Screenshot format" />
+                                <ComboBox ItemsSource="{Binding ScreenshotFormats}" SelectedItem="{Binding ScreenshotFormat}" ItemTemplate="{StaticResource EnumItem}" />
+                                <CheckBox Content="Copy screenshots to the clipboard" IsChecked="{Binding ScreenshotToClipboard}" Margin="0,10,0,0" />
+                                <CheckBox Content="Keep running in the notification area when I close the window" IsChecked="{Binding MinimizeToTray}" />
+
+                                <TextBlock Text="Sounds" FontWeight="SemiBold" Margin="0,14,0,0" />
+                                <TextBlock Style="{StaticResource Note}" Text="Use your own .wav, .mp3 or .wma files. If one goes missing, the built-in sound plays instead." />
+                                <ItemsControl ItemsSource="{Binding Sounds}" Margin="0,6,0,0" IsEnabled="{Binding PlaySounds}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Margin="0,4">
+                                                <TextBlock Text="{Binding Label}" Width="110" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
+                                                <TextBlock Text="{Binding Description}" Width="170" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Value}" />
+                                                <Button Content="Play" Command="{Binding TestCommand}" Margin="0,0,6,0" />
+                                                <Button Content="Choose file…" Command="{Binding BrowseCommand}" Margin="0,0,6,0" />
+                                                <Button Content="Built-in" Command="{Binding UseBuiltInCommand}" Margin="0,0,6,0" />
+                                                <Button Content="None" Command="{Binding UseNoneCommand}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Backup -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Backup" Style="{StaticResource CardTitle}" />
+                        <TextBlock Style="{StaticResource Note}" Text="Saves all your settings and game profiles in one file, to move to another PC or go back to later." />
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Content="Back up settings…" Command="{Binding BackUpSettingsCommand}" Margin="0,0,8,6" />
+                            <Button Content="Restore settings…" Command="{Binding RestoreSettingsCommand}" Margin="0,0,0,6" />
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Note}"
+                                   Text="The file doesn't include your clips, your own sound files, overlay presets you added or transcription models." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Jumps to a card and shows which one you're looking at. Filled in code from the card titles. -->
+        <StackPanel x:Name="Sections" Width="170" Margin="16,24,0,0" />
+        </Grid>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,127 @@
+<UserControl x:Class="ClipForge.App.Views.GuideView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:ClipForge.App.Themes"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+        <!-- A whole card that can be clicked: a topic, or a search result. -->
+        <Style x:Key="CardButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource RadiusPanel}" Padding="14,12">
+                            <ContentPresenter VerticalAlignment="Top" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource SurfaceRaisedBrush}" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource ControlBorderBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Margin="28,24,0,0">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,28,0">
+            <TextBox x:Name="SearchBox" DockPanel.Dock="Right" Width="280" ui:Ui.Placeholder="Search Help" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=200}"
+                     VerticalAlignment="Top" AutomationProperties.Name="Search Help" ToolTip="Search (Ctrl+F)" />
+            <Button DockPanel.Dock="Left" Content="{Binding BackLabel}" ui:Ui.Glyph="&#xE72B;" Command="{Binding BackCommand}" Margin="0,0,14,12" VerticalAlignment="Top" ToolTip="Back (Esc)"
+                    Visibility="{Binding Topic, Converter={StaticResource VisibleWhen}}" />
+            <TextBlock Text="Help" Style="{StaticResource Heading}" />
+        </DockPanel>
+
+        <Grid>
+            <!-- Start: every topic -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsStart, Converter={StaticResource VisibleWhen}}">
+                <ItemsControl ItemsSource="{Binding Groups}" Focusable="False" Margin="0,0,16,20">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" />
+                                <ItemsControl ItemsSource="{Binding Topics}" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource CardButton}" Width="252" Height="84" Margin="0,0,10,10" CommandParameter="{Binding Id}" AutomationProperties.Name="{Binding Title}"
+                                                    AutomationProperties.HelpText="{Binding Summary}" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="18" Foreground="{StaticResource TertiaryBrush}" Margin="0,1,12,0" VerticalAlignment="Top" />
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSmall}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Search results -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsSearching, Converter={StaticResource VisibleWhen}}">
+                <StackPanel Margin="0,0,16,20" MaxWidth="820" HorizontalAlignment="Left">
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="Clear search" Style="{StaticResource QuietButton}" Command="{Binding ClearSearchCommand}" />
+                        <TextBlock Text="{Binding SearchNote}" Style="{StaticResource Muted}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding Hits}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource CardButton}" Width="800" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Margin="0,0,0,8"
+                                        CommandParameter="{Binding Section.Id}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Snippet}"
+                                        Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Snippet}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- One topic -->
+            <DockPanel Visibility="{Binding Topic, Converter={StaticResource VisibleWhen}}">
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,28,14">
+                    <Button DockPanel.Dock="Left" Style="{StaticResource QuietButton}" ui:Ui.Glyph="&#xE76B;" Content="{Binding Previous.Title}" Command="{Binding OpenCommand}" CommandParameter="{Binding Previous.Id}"
+                            ToolTip="The topic before this one" Visibility="{Binding Previous, Converter={StaticResource VisibleWhen}}" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Command="{Binding OpenCommand}" CommandParameter="{Binding Next.Id}" HorizontalAlignment="Right"
+                            AutomationProperties.Name="{Binding Next.Title}" ToolTip="The next topic" Visibility="{Binding Next, Converter={StaticResource VisibleWhen}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Next.Title}" />
+                            <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </DockPanel>
+                <ScrollViewer DockPanel.Dock="Right" Width="210" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="8,0,12,0" Visibility="{Binding Sections.Count, Converter={StaticResource VisibleWhen}}">
+                    <StackPanel>
+                        <TextBlock Text="On this page" Style="{StaticResource Muted}" Margin="10,4,0,6" />
+                        <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" CommandParameter="{Binding Id}" AutomationProperties.Name="{Binding Title}"
+                                            Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+                <FlowDocumentScrollViewer x:Name="Reader" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsToolBarVisible="False" Focusable="True" />
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,413 @@
+<UserControl x:Class="ClipForge.App.Views.LibraryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:ClipForge.App.Views"
+             xmlns:ui="clr-namespace:ClipForge.App.Themes"
+             xmlns:media="clr-namespace:ClipForge.Core.Media;assembly=ClipForge.Core">
+    <UserControl.Resources>
+        <ContextMenu x:Key="ItemMenu">
+            <MenuItem Header="Play in default player" Command="{Binding PlacementTarget.Tag.OpenExternallyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Open with…" Command="{Binding PlacementTarget.Tag.OpenWithCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Edit" Command="{Binding PlacementTarget.Tag.EditCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Make a montage from the selected clips" Command="{Binding PlacementTarget.Tag.MakeMontageCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <Separator />
+            <MenuItem Header="Favorite / unfavorite" Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Protect from cleanup / unprotect" Command="{Binding PlacementTarget.Tag.ToggleProtectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Let cleanup remove this" ToolTip="ClipForge may not have made this file, so automatic cleanup leaves it alone unless you allow it."
+                      IsChecked="{Binding PlacementTarget.DataContext.IsReleasedToCleanup, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Visibility="{Binding PlacementTarget.DataContext.CanReleaseToCleanup, Converter={StaticResource VisibleWhen}, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Command="{Binding PlacementTarget.Tag.ToggleCleanupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Tags…" Command="{Binding PlacementTarget.Tag.EditSelectedTagsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <Separator />
+            <MenuItem Header="Show in File Explorer" Command="{Binding PlacementTarget.Tag.RevealCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Copy file" Command="{Binding PlacementTarget.Tag.CopyFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" InputGestureText="Ctrl+C"
+                      ToolTip="With one mixed sound track, which is what Discord and other sites play" />
+            <MenuItem Header="Copy with all sound tracks" Command="{Binding PlacementTarget.Tag.CopyOriginalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      ToolTip="The original file, with game, mic and app sound on separate tracks" />
+            <MenuItem Header="Copy file path" Command="{Binding PlacementTarget.Tag.CopyPathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Make a smaller copy" ItemsSource="{x:Static media:SizeTarget.Limits}" ItemStringFormat="Under {0} MB" Click="OnSmallerCopyClick">
+                <MenuItem.Style>
+                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding PlacementTarget.DataContext.IsVideo, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="False">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding PlacementTarget.Tag.CanMakeCopy, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="False">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </MenuItem.Style>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Remove from library (file is missing)" Command="{Binding PlacementTarget.Tag.RemoveMissingCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Delete…" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+        </ContextMenu>
+        <!-- Grid card -->
+        <DataTemplate x:Key="CardTemplate">
+            <Border Width="236" Margin="0,0,8,8" Background="{StaticResource SurfaceBrush}" CornerRadius="{StaticResource RadiusControl}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" ContextMenu="{StaticResource ItemMenu}">
+                <StackPanel>
+                    <Grid Height="133">
+                        <Border Background="{StaticResource ViewerBrush}" CornerRadius="{StaticResource RadiusCardPicture}" />
+                        <!-- Painted as a background, because a clipped Image would keep its square corners. -->
+                        <Border CornerRadius="{StaticResource RadiusCardPicture}">
+                            <Border.Background><ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill" /></Border.Background>
+                        </Border>
+                        <Border Style="{StaticResource PictureBadge}" Padding="8,4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Visibility="{Binding IsMissing, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Text="File missing" Foreground="{StaticResource ViewerWarningBrush}" />
+                        </Border>
+                        <Border Style="{StaticResource PictureBadge}" Margin="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Visibility="{Binding Duration, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Text="{Binding Duration}" Style="{StaticResource Numeric}" FontSize="{StaticResource FontCaption}" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6">
+                            <Border Style="{StaticResource PictureBadge}" Padding="4,3" Margin="0,0,4,0" ToolTip="Favorite" Visibility="{Binding IsFavorite, Converter={StaticResource VisibleWhen}}">
+                                <TextBlock Text="&#xE735;" Style="{StaticResource Icon}" FontSize="12" Foreground="{StaticResource ViewerWarningBrush}" />
+                            </Border>
+                            <Border Style="{StaticResource PictureBadge}" Padding="4,3" ToolTip="Protected from cleanup" Visibility="{Binding IsProtected, Converter={StaticResource VisibleWhen}}">
+                                <TextBlock Text="&#xE72E;" Style="{StaticResource Icon}" FontSize="12" />
+                            </Border>
+                        </StackPanel>
+                        <!-- Search matched only the transcript: say so. Over the picture, so every card keeps the same size (the grid is virtualised on item 0's size). -->
+                        <Border Background="{StaticResource ScrimBrush}" CornerRadius="{StaticResource RadiusCardPicture}" Padding="8,3" VerticalAlignment="Top" Margin="0,0,0,0"
+                                Visibility="{Binding SaidSnippet, Converter={StaticResource VisibleWhen}}" ToolTip="{Binding SaidSnippet}">
+                            <TextBlock Text="{Binding SaidSnippet}" FontSize="{StaticResource FontCaption}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource ViewerAccentBrush}" />
+                        </Border>
+                    </Grid>
+                    <StackPanel Margin="10,8">
+                        <TextBlock Text="{Binding Game}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Style="{StaticResource Muted}">
+                            <Run Text="{Binding When, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding KindLabel, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+        <!-- List row -->
+        <DataTemplate x:Key="RowTemplate">
+            <Grid Margin="0,0,5,5" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" ContextMenu="{StaticResource ItemMenu}"
+                  Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="130" />
+                    <ColumnDefinition Width="56" />
+                    <ColumnDefinition Width="80" />
+                </Grid.ColumnDefinitions>
+                <Border Height="54" Background="{StaticResource ViewerBrush}" CornerRadius="{StaticResource RadiusSmall}">
+                    <Border CornerRadius="{StaticResource RadiusSmall}">
+                        <Border.Background><ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill" /></Border.Background>
+                    </Border>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Game}" Style="{StaticResource Muted}" />
+                    <TextBlock Text="{Binding SaidSnippet}" FontSize="{StaticResource FontCaption}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource SecondaryBrush}"
+                               Visibility="{Binding SaidSnippet, Converter={StaticResource VisibleWhen}}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding When}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding Duration}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                <!-- Resolution lives in the details panel; the row stays readable beside it. -->
+                <TextBlock Grid.Column="4" Text="{Binding Size}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+        <Style x:Key="LibraryItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingInside}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Root" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" CornerRadius="{StaticResource RadiusPanel}" Padding="5,5,0,0">
+                            <Border.RenderTransform><TranslateTransform x:Name="Lift" /></Border.RenderTransform>
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{StaticResource SurfaceRaisedBrush}" />
+                                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="-2" Duration="{StaticResource MotionFast}" />
+                                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="0" Duration="{StaticResource MotionFast}" />
+                                </Storyboard></BeginStoryboard></Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="Root" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="28,24,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="12" />
+            <!-- At least wide enough for the player's controls with a usable volume slider. -->
+            <ColumnDefinition x:Name="DetailsColumn" Width="420" MinWidth="310" MaxWidth="720" />
+        </Grid.ColumnDefinitions>
+        <DockPanel Grid.ColumnSpan="3" Margin="0,0,28,0">
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="{StaticResource FontBody}" />
+            <TextBlock Text="Library" Style="{StaticResource Heading}" Margin="0" />
+        </DockPanel>
+        <!-- Filters -->
+        <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,14,28,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                <RadioButton Style="{StaticResource ChipToggle}" GroupName="LibraryLayout" Content="Grid" ui:Ui.Glyph="&#xE80A;" IsChecked="{Binding IsGridView}" Margin="0" />
+                <RadioButton Style="{StaticResource ChipToggle}" GroupName="LibraryLayout" Content="List" ui:Ui.Glyph="&#xE8FD;" Margin="4,0,0,0"
+                             IsChecked="{Binding IsGridView, Converter={StaticResource Not}}" />
+            </StackPanel>
+            <WrapPanel>
+                <TextBox Width="230" Margin="0,0,8,6" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}" ui:Ui.Placeholder="Search clips, notes or speech"
+                         ToolTip="Searches names, games, tags, notes, file names and transcripts" AutomationProperties.Name="Search the library" />
+                <ComboBox Width="125" ItemsSource="{Binding KindOptions}" SelectedItem="{Binding Kind}" Margin="0,0,8,6" AutomationProperties.Name="Kind">
+                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox Width="150" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" Margin="0,0,8,6" AutomationProperties.Name="Game" />
+                <ComboBox Width="135" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding Sort}" Margin="0,0,8,6" AutomationProperties.Name="Sort by">
+                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}, ConverterParameter=sort}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox Width="130" ItemsSource="{Binding DateOptions}" SelectedItem="{Binding Dates}" Margin="0,0,8,6" AutomationProperties.Name="Date">
+                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumLabel}, ConverterParameter=date}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,6" Visibility="{Binding Dates, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Custom}">
+                    <TextBox Width="110" Text="{Binding DateFrom, UpdateSourceTrigger=PropertyChanged, Delay=400}" ui:Ui.Placeholder="First day"
+                             ToolTip="{Binding DateExample}" ToolTipService.InitialShowDelay="200" AutomationProperties.Name="First day" />
+                    <TextBlock Text="to" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0" />
+                    <TextBox Width="110" Text="{Binding DateTo, UpdateSourceTrigger=PropertyChanged, Delay=400}" ui:Ui.Placeholder="Last day"
+                             ToolTip="{Binding DateExample}" ToolTipService.InitialShowDelay="200" AutomationProperties.Name="Last day" />
+                    <TextBlock Text="{Binding DateProblem}" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center" Margin="8,0,0,0"
+                               Visibility="{Binding DateProblem, Converter={StaticResource VisibleWhen}}" />
+                </StackPanel>
+                <ComboBox Width="130" ItemsSource="{Binding Tags}" SelectedItem="{Binding SelectedTag}" Margin="0,0,8,6" AutomationProperties.Name="Tag"
+                          Visibility="{Binding HasTags, Converter={StaticResource VisibleWhen}}" />
+                <ToggleButton Content="Favorites" ui:Ui.Glyph="&#xE734;" IsChecked="{Binding FavoritesOnly}" Margin="0,0,8,6" ToolTip="Show only your favorites" />
+                <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" Margin="0,0,8,6" Visibility="{Binding HasFilters, Converter={StaticResource VisibleWhen}}" />
+                <Button Content="&#xE72C;" Style="{StaticResource IconButton}" Command="{Binding RescanCommand}" Margin="0,0,0,6" AutomationProperties.Name="Rescan folders"
+                        ToolTip="Rescan folders. Finds clips added outside ClipForge and flags ones that were moved or deleted." />
+            </WrapPanel>
+        </DockPanel>
+        <!-- Items -->
+        <Grid Grid.Row="2">
+            <ListBox x:Name="Items" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" SelectionMode="Extended"
+                     Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource LibraryItem}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" SelectionChanged="OnSelectionChanged"
+                     MouseDoubleClick="OnDoubleClick" KeyDown="OnKeyDown" AutomationProperties.Name="Clips"
+                     PreviewMouseLeftButtonDown="OnItemPressed" PreviewMouseMove="OnItemDragged" PreviewMouseLeftButtonUp="OnItemReleased">
+                <ListBox.Style>
+                    <!-- BasedOn keeps the theme's text colour; an inline Style otherwise replaces the implicit one. -->
+                    <Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+                        <Setter Property="ItemTemplate" Value="{StaticResource RowTemplate}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsGridView}" Value="True">
+                                <Setter Property="ItemTemplate" Value="{StaticResource CardTemplate}" />
+                                <Setter Property="ItemsPanel">
+                                    <Setter.Value>
+                                        <!-- Virtualised: only on-screen cards exist (see VirtualizingWrapPanel). -->
+                                        <ItemsPanelTemplate><views:VirtualizingWrapPanel /></ItemsPanelTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBox.Style>
+            </ListBox>
+            <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextAlignment="Center" MaxWidth="420" ui:UiMotion.EnterFrom="8" Visibility="{Binding EmptyText, Converter={StaticResource VisibleWhen}}" />
+        </Grid>
+        <GridSplitter Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" DragCompleted="OnDetailsResized"
+                      AutomationProperties.Name="Resize the details panel" />
+        <!-- Details -->
+        <Border Grid.Row="2" Grid.Column="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+            <Grid>
+                <TextBlock Text="Select a clip to play it and see its details." Style="{StaticResource Muted}" FontSize="{StaticResource FontBody}" Margin="20"
+                           Visibility="{Binding Selected, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" ui:UiMotion.EnterFrom="8" Visibility="{Binding Selected, Converter={StaticResource VisibleWhen}}">
+                    <Grid>
+                    <!-- Several items selected with Ctrl or Shift -->
+                    <StackPanel Margin="16" Visibility="{Binding HasSeveral, Converter={StaticResource VisibleWhen}}">
+                        <TextBlock Text="{Binding SeveralText}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <DockPanel Margin="0,12,0,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE74D;" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Top"
+                                    Command="{Binding DeleteCommand}" ToolTip="Delete (moves them to the Recycle Bin)" AutomationProperties.Name="Delete the selected items" />
+                            <WrapPanel>
+                                <Button Content="Favorite" ui:Ui.Glyph="&#xE734;" Command="{Binding ToggleFavoriteCommand}" Margin="0,0,6,6" ToolTip="Add to favorites, or remove the ones that already are" />
+                                <Button Content="Copy files" ui:Ui.Glyph="&#xE8C8;" Command="{Binding CopyFileCommand}" Margin="0,0,6,6" ToolTip="Paste them into a chat or a folder" />
+                                <Button Content="Make a montage" ui:Ui.Glyph="&#xE8C6;" Command="{Binding MakeMontageCommand}" Margin="0,0,6,6" ToolTip="Opens the selected clips in the Editor, oldest first" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <Label Content="Tags (comma separated)" />
+                        <TextBox Text="{Binding SharedTagsText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tags for all selected items">
+                            <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SaveSharedTagsCommand}" /></TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Text="These are the tags they all have. A tag you add goes on all of them, and one you delete comes off all of them." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding OtherTagsText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding OtherTagsText, Converter={StaticResource VisibleWhen}}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="Save tags" Style="{StaticResource PrimaryButton}" Command="{Binding SaveSharedTagsCommand}" />
+                            <TextBlock Text="{Binding SharedTagsResult}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Margin="16" Visibility="{Binding HasSeveral, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
+                        <!-- Plays here; Open with... is still there for another app. -->
+                        <views:ClipPlayer x:Name="Player" VideoHeight="196" />
+                        <TextBlock Text="{Binding Selected.Game}" FontSize="17" FontWeight="SemiBold" Margin="0,14,0,2" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding Selected.When}" />
+                        <TextBlock Style="{StaticResource Muted}">
+                            <Run Text="{Binding Selected.Duration, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Selected.Resolution, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Selected.Size, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding Selected.AudioLabel}" />
+                        <TextBlock Style="{StaticResource Muted}" Text="ClipForge recovered this clip after an unexpected shutdown. Play it to check it's all there."
+                                   Foreground="{StaticResource WarningBrush}" Visibility="{Binding Selected.IsRecovered, Converter={StaticResource VisibleWhen}}" />
+                        <TextBlock Style="{StaticResource Muted}" Text="This file was moved or deleted outside ClipForge. If you moved it back, press Rescan folders beside the filters."
+                                   Foreground="{StaticResource WarningBrush}" Visibility="{Binding Selected.IsMissing, Converter={StaticResource VisibleWhen}}" />
+                        <DockPanel Margin="0,14,0,0">
+                            <!-- Apart from the rest, so it isn't hit by accident. -->
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE74D;" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Top"
+                                    Command="{Binding DeleteCommand}" ToolTip="Delete (moves it to the Recycle Bin)" AutomationProperties.Name="Delete" />
+                            <WrapPanel>
+                                <Button Content="Edit" ui:Ui.Glyph="&#xE8C6;" Style="{StaticResource PrimaryButton}" Command="{Binding EditCommand}" Margin="0,0,6,6"
+                                        Visibility="{Binding Selected.IsVideo, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="Mark up" ui:Ui.Glyph="&#xE70F;" Style="{StaticResource PrimaryButton}" Command="{Binding AnnotateCommand}" Margin="0,0,6,6"
+                                        Visibility="{Binding Selected.IsVideo, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}"
+                                        ToolTip="Draw arrows, boxes and text, or blur parts out. Saves a copy." />
+                                <Button Command="{Binding ToggleFavoriteCommand}" Margin="0,0,6,6">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                            <Setter Property="Content" Value="Favorite" />
+                                            <Setter Property="ui:Ui.Glyph" Value="&#xE734;" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Selected.IsFavorite}" Value="True">
+                                                    <Setter Property="ui:Ui.Glyph" Value="&#xE735;" />
+                                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                                    <Setter Property="ToolTip" Value="Remove from favorites" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Content="Copy file" ui:Ui.Glyph="&#xE8C8;" Command="{Binding CopyFileCommand}" Margin="0,0,6,6"
+                                        ToolTip="Paste it into a chat or a folder. You can also drag clips out of the list." />
+                                <Button Content="Show in folder" Command="{Binding RevealCommand}" Margin="0,0,6,6" />
+                                <Button Content="&#xE712;" Style="{StaticResource IconButton}" Click="OnMoreClick" DataContext="{Binding Selected}"
+                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}" ContextMenu="{StaticResource ItemMenu}"
+                                        ToolTip="More: make a smaller copy, tags, open with, make a montage" AutomationProperties.Name="More actions" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <CheckBox Content="Protect from automatic cleanup" IsChecked="{Binding Selected.IsProtected, Mode=OneWay}"
+                                  Command="{Binding ToggleProtectedCommand}" />
+                        <CheckBox Content="Let automatic cleanup remove this" IsChecked="{Binding Selected.IsReleasedToCleanup, Mode=OneWay}"
+                                  ToolTip="ClipForge may not have made this file, so automatic cleanup leaves it alone unless you allow it."
+                                  Visibility="{Binding Selected.CanReleaseToCleanup, Converter={StaticResource VisibleWhen}, FallbackValue=Collapsed}"
+                                  Command="{Binding ToggleCleanupCommand}" />
+                        <Label Content="Name" />
+                        <TextBox Text="{Binding EditTitle, UpdateSourceTrigger=PropertyChanged}" />
+                        <Label Content="Tags (comma separated)" />
+                        <TextBox Text="{Binding EditTags, UpdateSourceTrigger=PropertyChanged}" />
+                        <Label Content="Notes" />
+                        <TextBox Text="{Binding EditNotes, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
+                        <Button Content="Save changes" Command="{Binding SaveDetailsCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                        <!-- Transcript (optional local Whisper; TranscriptPanelViewModel) -->
+                        <StackPanel DataContext="{Binding Transcript}" Margin="0,18,0,0"
+                                    Visibility="{Binding IsVisible, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Text="Transcript" Style="{StaticResource SectionTitle}" Margin="0" />
+                            <TextBlock Text="{Binding Hint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Visibility="{Binding Hint, Converter={StaticResource VisibleWhen}}" />
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button Content="Set up transcription" Command="{Binding OpenSettingsCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding ShowSetupButton, Converter={StaticResource VisibleWhen}}" />
+                                <Button x:Name="TranscribeButton" Command="{Binding TranscribeCommand}" Margin="0,0,8,6" IsEnabled="{Binding CanTranscribe}"
+                                        ToolTip="Turns what's said into text, here on your PC. Takes a while on long recordings.">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                            <Setter Property="Content" Value="Transcribe" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasTranscript}" Value="True">
+                                                    <Setter Property="Content" Value="Transcribe again" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Content="Stop" Command="{Binding StopCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="Copy text" Command="{Binding CopyTextCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding HasTranscript, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="Save as captions…" Command="{Binding SaveSrtCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding HasTranscript, Converter={StaticResource VisibleWhen}}"
+                                        ToolTip="Saves an .srt file. The Editor can add it as captions." />
+                                <Button Content="Delete transcript" Command="{Binding DeleteCommand}" Margin="0,0,8,6"
+                                        Visibility="{Binding HasTranscript, Converter={StaticResource VisibleWhen}}" />
+                            </WrapPanel>
+                            <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="4" Margin="0,2,0,4"
+                                         Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                            <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                       Visibility="{Binding Status, Converter={StaticResource VisibleWhen}}" />
+                            <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" Margin="0,6,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="2,3" Margin="0,0,0,1" Background="Transparent" Cursor="Hand" ToolTip="Jump here">
+                                            <Border.InputBindings>
+                                                <MouseBinding Gesture="LeftClick" Command="{Binding DataContext.SeekCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                            </Border.InputBindings>
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding Time}" Width="44" Foreground="{StaticResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="{StaticResource FontSmall}" />
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsMatch}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource SecondaryBrush}" />
+                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding Footer}" Style="{StaticResource Muted}" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Visibility="{Binding Footer, Converter={StaticResource VisibleWhen}}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Selected.Record.FilePath}" Style="{StaticResource Muted}" Margin="0,14,0,0" />
+                    </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+        <!-- Smaller copy: progress, then what to do with the file (ShareService) -->
+        <Border Grid.Row="3" Grid.ColumnSpan="3" Margin="-28,0,0,0" Padding="28,10" DataContext="{Binding Share}" Background="{StaticResource SurfaceRaisedBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Visibility="{Binding Message, Converter={StaticResource VisibleWhen}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Stop" Command="{Binding StopCommand}" Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding ResultPath, Converter={StaticResource VisibleWhen}}">
+                        <Button Content="Copy file" ui:Ui.Glyph="&#xE8C8;" Command="{Binding CopyResultCommand}" Margin="0,0,6,0" />
+                        <Button Content="Show in folder" Command="{Binding RevealResultCommand}" Margin="0,0,6,0" />
+                    </StackPanel>
+                    <Button Content="&#xE711;" Style="{StaticResource IconButton}" Command="{Binding DismissCommand}" ToolTip="Close" AutomationProperties.Name="Close this message"
+                            Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="4" Margin="0,6,0,0" AutomationProperties.Name="Smaller copy progress"
+                                 Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

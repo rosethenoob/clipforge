@@ -1,0 +1,48 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms only for NotifyIcon (WPF has no tray icon). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>ClipForge</AssemblyName>
+    <RootNamespace>ClipForge.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Made from assets\clipforge.png by scripts\make-icon.ps1. -->
+    <ApplicationIcon>..\..\assets\clipforge.ico</ApplicationIcon>
+    <!-- WinForms + WPF both define e.g. Application/MessageBox; keep usings explicit. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- LibraryImport source-generated marshalling for out-struct/char[] params. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- A user environment variable (DOTNET_STARTUP_HOOKS) could otherwise load any DLL into ClipForge while it runs as administrator. -->
+    <StartupHookSupport>false</StartupHookSupport>
+    <!-- The UI checks (scripts\ui-snapshots.ps1) are test code, so builds people install don't have them. -p:UiChecks=true puts them in. -->
+    <UiChecks Condition="'$(UiChecks)' == '' And '$(Configuration)' == 'Debug'">true</UiChecks>
+    <DefineConstants Condition="'$(UiChecks)' == 'true'">$(DefineConstants);UI_CHECKS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(UiChecks)' != 'true'">
+    <Compile Remove="Services\UiSnapshots*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClipForge.Core\ClipForge.Core.csproj" />
+    <ProjectReference Include="..\ClipForge.Data\ClipForge.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compiled pixel shaders (scripts\compile-shaders.ps1); loaded with pack URIs. -->
+    <Resource Include="Assets\Shaders\*.ps" />
+    <Resource Include="..\..\assets\clipforge.png" Link="Assets\ClipForge.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The user guide, shown on the Guide page. Embedded so it always matches this version and works offline. -->
+    <EmbeddedResource Include="..\..\docs\USER_GUIDE.md" LogicalName="ClipForge.UserGuide.md" />
+  </ItemGroup>
+</Project>

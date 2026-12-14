@@ -1,0 +1,180 @@
+<UserControl x:Class="ClipForge.App.Views.SetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:ClipForge.App.Views">
+    <!--
+      First-run setup. One card; each step is a panel shown when Step matches.
+      Buttons along the bottom: Back / Next (or the step's own action) / Skip.
+    -->
+    <UserControl.Resources>
+        <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+        </Style>
+        <Style x:Key="Choice" TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
+            <Setter Property="Margin" Value="0,10,0,0" />
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="MinWidth" Value="320" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Border Style="{StaticResource Card}" Margin="{StaticResource PagePadding}" MaxWidth="760" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="32,28">
+            <StackPanel Width="640">
+                <StackPanel Visibility="{Binding ProgressText, Converter={StaticResource VisibleWhen}}" Margin="0,0,0,10">
+                    <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Muted}" />
+                    <ProgressBar Value="{Binding StepNumber, Mode=OneWay}" Maximum="{Binding LastStepNumber, Mode=OneWay}" Height="4" Margin="0,6,0,0" AutomationProperties.Name="Setup progress" />
+                </StackPanel>
+                <TextBlock Text="{Binding StepTitle}" Style="{StaticResource Heading}" Margin="0,4,0,8" />
+
+                <!-- Welcome -->
+                <StackPanel Visibility="{Binding Step, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Welcome}">
+                    <TextBlock Style="{StaticResource Note}" FontSize="14"
+                               Text="ClipForge keeps the last moments of your game ready to save. Press one shortcut when something good happens, and it lands in your Library. Let's set it up. It takes about a minute." />
+                    <TextBlock Style="{StaticResource Note}" Text="Everything stays on this PC. Nothing is uploaded." />
+                    <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
+                        <Button Content="Let's go" Style="{StaticResource PrimaryButton}" Command="{Binding StartCommand}" />
+                        <Button Content="Skip, use the defaults" Command="{Binding SkipCommand}" Margin="10,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Capture -->
+                <StackPanel Visibility="{Binding Step, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Capture}">
+                    <RadioButton Style="{StaticResource Choice}" GroupName="Capture" IsChecked="{Binding CaptureGame}">
+                        <StackPanel>
+                            <TextBlock Text="Just the game (recommended)" FontWeight="SemiBold" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0"
+                                       Text="Only the game is recorded, so pop-ups and other windows stay out of your clips. While no game is running, your monitor is recorded instead." />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource Choice}" GroupName="Capture" IsChecked="{Binding CaptureGame, Converter={StaticResource Not}}">
+                        <StackPanel>
+                            <TextBlock Text="My whole monitor" FontWeight="SemiBold" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0"
+                                       Text="Everything on screen, including notifications. Use this if a game blocks game capture." />
+                        </StackPanel>
+                    </RadioButton>
+                    <Label Content="Monitor" Margin="0,14,0,0" />
+                    <ComboBox ItemsSource="{Binding Monitors}" SelectedItem="{Binding Monitor}" DisplayMemberPath="Label" />
+                </StackPanel>
+
+                <!-- Quality -->
+                <StackPanel Visibility="{Binding Step, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Quality}">
+                    <TextBlock Style="{StaticResource Note}" Text="Picked for this PC. You can fine-tune it in Settings later." />
+                    <ListBox ItemsSource="{Binding QualityChoices}" SelectedIndex="{Binding QualityIndex}" Margin="0,10,0,0"
+                             Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2">
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" TextWrapping="Wrap" MaxWidth="580" HorizontalAlignment="Left" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Label Content="Clip length" Margin="0,14,0,0" />
+                    <ItemsControl ItemsSource="{Binding ClipLengths}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <RadioButton Style="{StaticResource ChipToggle}" GroupName="SetupLength" Content="{Binding Label}"
+                                             IsChecked="{Binding IsChecked, Mode=OneWay}"
+                                             Command="{Binding DataContext.SetClipLengthCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                             CommandParameter="{Binding Seconds}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Style="{StaticResource Note}" Text="How much of what just happened each save keeps. You can extend a clip further back afterward." />
+                </StackPanel>
+
+                <!-- Audio -->
+                <StackPanel Visibility="{Binding Step, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Audio}">
+                    <CheckBox Content="Record game sound" IsChecked="{Binding GameSound}" Margin="0,8,0,0" />
+                    <StackPanel Margin="24,8,0,0" IsEnabled="{Binding GameSound}">
+                        <ComboBox ItemsSource="{Binding GameSoundSources}" SelectedItem="{Binding GameSoundSource}" DisplayMemberPath="Label"
+                                  ToolTip="The first two work whichever device the game plays on. Picking a device records everything playing on it, including music and voice chat." />
+                        <ProgressBar Style="{StaticResource LevelMeter}" Value="{Binding GameLevel, Mode=OneWay}" Margin="0,8,0,0" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
+                                   Text="Play something. The bar moves when ClipForge hears it." />
+                    </StackPanel>
+                    <CheckBox Content="Record my microphone" IsChecked="{Binding MicEnabled}" Margin="0,18,0,0" />
+                    <StackPanel Margin="24,8,0,0" IsEnabled="{Binding MicEnabled}">
+                        <ComboBox ItemsSource="{Binding MicDevices}" SelectedItem="{Binding MicDevice}" DisplayMemberPath="Label" />
+                        <ProgressBar Style="{StaticResource LevelMeter}" Value="{Binding MicLevel, Mode=OneWay}" Margin="0,8,0,0" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
+                                   Text="Say something. The meter shows the mic in use right now. If you pick a different one, the test at the end uses it." />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Shortcut -->
+                <StackPanel Visibility="{Binding Step, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Shortcut}">
+                    <TextBlock Style="{StaticResource Note}" Text="This saves a clip while you're in a game. Click the box and press the keys you want." />
+                    <TextBox Text="{Binding SaveHotkey}" Width="200" HorizontalAlignment="Left" Margin="0,12,0,0" views:HotkeyCapture.IsShortcutBox="True"
+                             ToolTip="Click, then press the keys you want." />
+                    <TextBlock Text="{Binding ShortcutMessage}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Visibility="{Binding ShortcutMessage, Converter={StaticResource VisibleWhen}}" />
+                    <TextBlock Style="{StaticResource Note}" Text="Pick something your games don't use. Alt with an F key usually works well." />
+                </StackPanel>
+
+                <!-- Test -->
+                <StackPanel Visibility="{Binding Step, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Test}">
+                    <TextBlock Style="{StaticResource Note}"
+                               Text="ClipForge records 5 seconds and saves them as a clip so you can check the picture and sound. It goes to your Library as &quot;ClipForge test&quot;." />
+                    <TextBlock Text="{Binding ShortcutMessage}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Visibility="{Binding ShortcutMessage, Converter={StaticResource VisibleWhen}}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Content="Run the test" Style="{StaticResource PrimaryButton}" Command="{Binding RunTestCommand}"
+                                IsEnabled="{Binding IsTesting, Converter={StaticResource Not}}" />
+                        <Button Content="Skip the test" Command="{Binding SkipTestCommand}" Margin="10,0,0,0"
+                                IsEnabled="{Binding IsTesting, Converter={StaticResource Not}}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding TestStatus}" TextWrapping="Wrap" Margin="0,14,0,0"
+                               Visibility="{Binding TestStatus, Converter={StaticResource VisibleWhen}}" />
+                    <Grid Margin="0,16,0,0" Visibility="{Binding HasTestResult, Converter={StaticResource VisibleWhen}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border CornerRadius="{StaticResource RadiusControl}" ClipToBounds="True" Width="220" Height="124" Background="{StaticResource ViewerBrush}" VerticalAlignment="Top"
+                                Visibility="{Binding TestThumbnail, Converter={StaticResource VisibleWhen}}">
+                            <Image Source="{Binding TestThumbnail}" Stretch="Uniform" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                            <TextBlock Text="{Binding TestSummary}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding TestSound}" Style="{StaticResource Note}" />
+                            <TextBlock Text="{Binding TestMic}" Style="{StaticResource Note}" />
+                            <TextBlock Text="{Binding TestSmoothness}" Style="{StaticResource Note}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="Play it" Command="{Binding PlayTestCommand}" />
+                                <Button Content="Delete test clip" Command="{Binding DeleteTestCommand}" Margin="8,0,0,0"
+                                        ToolTip="Moves it to the Recycle Bin." />
+                                <Button Content="Looks good, next" Style="{StaticResource PrimaryButton}" Command="{Binding NextCommand}" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Done -->
+                <StackPanel Visibility="{Binding Step, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Done}">
+                    <TextBlock Text="{Binding DoneText}" Style="{StaticResource Note}" FontSize="14" />
+                    <Button Content="Start using ClipForge" Style="{StaticResource PrimaryButton}" Command="{Binding FinishCommand}"
+                            HorizontalAlignment="Left" Margin="0,22,0,0" />
+                </StackPanel>
+
+                <!-- Navigation -->
+                <DockPanel Margin="0,26,0,0" Visibility="{Binding CanGoBack, Converter={StaticResource VisibleWhen}}">
+                    <Button Content="Skip setup" DockPanel.Dock="Right" Command="{Binding SkipCommand}" Margin="8,0,0,0"
+                            ToolTip="Keeps your current settings. You can run setup again from Settings." />
+                    <Button Content="Next" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Command="{Binding NextCommand}"
+                            Visibility="{Binding ShowsNext, Converter={StaticResource VisibleWhen}}" />
+                    <Button Content="Back" Command="{Binding BackCommand}" HorizontalAlignment="Left" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

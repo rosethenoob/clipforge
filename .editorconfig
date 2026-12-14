@@ -1,0 +1,27 @@
+root = true
+
+[*]
+indent_style = space
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true
+
+[*.{cs,xaml}]
+indent_size = 4
+
+[*.{cpp,hpp,txt,cmake}]
+indent_size = 4
+
+[*.cs]
+# Interop with other .NET languages is not a goal; "Get"/"Delete" are clearest.
+dotnet_diagnostic.CA1716.severity = none
+# Rethrowing with context via custom exception types is deliberate.
+dotnet_diagnostic.CA1031.severity = suggestion
+# Readability over micro-optimisation for private helpers.
+dotnet_diagnostic.CA1859.severity = none
+# App/view-model lifetimes are ended explicitly (App.ExitAsync, export finally blocks).
+dotnet_diagnostic.CA1001.severity = suggestion
+
+[tests/**.cs]
+# Test names use Method_Scenario_Expectation underscores by convention.
+dotnet_diagnostic.CA1707.severity = none

@@ -1,0 +1,360 @@
+<UserControl x:Class="ClipForge.App.Views.PreviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:ClipForge.App.Themes"
+             xmlns:vm="clr-namespace:ClipForge.App.ViewModels">
+    <UserControl.Resources>
+        <!-- The place and size handles on the picture. Both are drawn over video, so they carry a dark edge. -->
+        <Style x:Key="MoveBox" TargetType="ContentControl">
+            <Setter Property="Cursor" Value="SizeAll" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Grid Background="Transparent">
+                            <Border x:Name="Shade" BorderBrush="{StaticResource ViewerBrush}" BorderThickness="3" Opacity="0.6" Visibility="Hidden" />
+                            <Border x:Name="Line" BorderBrush="{StaticResource TextBrush}" BorderThickness="1" Margin="1" Visibility="Hidden" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shade" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Shade" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Line" Property="BorderThickness" Value="2" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SizeHandle" TargetType="Thumb">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ToolTip" Value="Drag to resize" />
+            <EventSetter Event="DragStarted" Handler="OnResizeStarted" />
+            <EventSetter Event="DragDelta" Handler="OnResizeDelta" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <!-- 24 pixels to grab, 12 to see. -->
+                        <Grid Width="24" Height="24" Background="Transparent">
+                            <Border Width="12" Height="12" Background="{StaticResource ViewerAccentBrush}" BorderBrush="{StaticResource ViewerBrush}" BorderThickness="1" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- For the selected overlay, on the picture and in the list. -->
+        <ContextMenu x:Key="OverlayMenu" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+            <MenuItem Header="Copy" InputGestureText="Ctrl+C" Command="{Binding CopyCommand}" IsEnabled="{Binding HasSelection}" />
+            <MenuItem Header="Cut" InputGestureText="Ctrl+X" Command="{Binding CutCommand}" IsEnabled="{Binding HasSelection}" />
+            <MenuItem Header="Paste" InputGestureText="Ctrl+V" Command="{Binding PasteCommand}" />
+            <MenuItem Header="Duplicate" InputGestureText="Ctrl+D" Command="{Binding DuplicateCommand}" IsEnabled="{Binding HasSelection}" />
+            <Separator />
+            <MenuItem Header="Show or hide" InputGestureText="H" Command="{Binding ToggleShownCommand}" IsEnabled="{Binding HasSelection}" />
+            <MenuItem Header="Lock or unlock" InputGestureText="Ctrl+L" Command="{Binding ToggleLockCommand}" IsEnabled="{Binding HasSelection}" />
+            <Separator />
+            <MenuItem Header="Remove" InputGestureText="Del" Command="{Binding RemoveSelectedCommand}" IsEnabled="{Binding HasSelection}" />
+        </ContextMenu>
+    </UserControl.Resources>
+    <Grid Margin="{StaticResource PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="Preview" Style="{StaticResource Heading}" />
+        <DockPanel Grid.Row="1" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" AutomationProperties.Name="Preview quality">
+                <RadioButton Style="{StaticResource ChipToggle}" Content="Full" GroupName="PreviewMode" ToolTip="The recording's full resolution and frame rate"
+                             IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=Full}" />
+                <RadioButton Style="{StaticResource ChipToggle}" Content="Half" GroupName="PreviewMode" ToolTip="Half the resolution and half the frame rate"
+                             IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=Half}" />
+                <RadioButton Style="{StaticResource ChipToggle}" Content="Quarter" GroupName="PreviewMode" Margin="0,0,14,0" ToolTip="A quarter of the resolution and frame rate. The lightest choice while a game runs."
+                             IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=Quarter}" />
+                <ToggleButton Content="Plugins" ui:Ui.Glyph="&#xE71D;" IsChecked="{Binding ShowPlugins}" ToolTip="Show or hide the Plugins panel" />
+            </StackPanel>
+            <TextBlock Text="{Binding TargetText}" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <Grid Grid.Row="2">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="320" />
+            <ColumnDefinition Width="Auto" />
+            <!-- Hidden through the maximum width: the splitter sets Width itself, which a style couldn't override. -->
+            <ColumnDefinition Width="340">
+                <ColumnDefinition.Style>
+                    <Style TargetType="ColumnDefinition">
+                        <Setter Property="MinWidth" Value="310" />
+                        <Setter Property="MaxWidth" Value="560" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowPlugins}" Value="False">
+                                <Setter Property="MinWidth" Value="0" />
+                                <Setter Property="MaxWidth" Value="0" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ColumnDefinition.Style>
+            </ColumnDefinition>
+        </Grid.ColumnDefinitions>
+        <Border Background="{StaticResource ViewerBrush}" CornerRadius="{StaticResource RadiusSmall}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ClipToBounds="True">
+            <!-- The whole black area takes clicks, so one beside the picture clears the selection as well. -->
+            <Grid x:Name="PictureArea" Background="Transparent" Focusable="True" FocusVisualStyle="{x:Null}" Tag="{Binding Overlays}" ContextMenu="{StaticResource OverlayMenu}"
+                  AutomationProperties.Name="Preview picture" MouseLeftButtonDown="OnPicturePressed" MouseMove="OnPictureDragged" MouseLeftButtonUp="OnPictureReleased"
+                  LostMouseCapture="OnPictureCaptureLost" MouseRightButtonDown="OnPictureRightPressed">
+                <Image x:Name="Picture" Source="{Binding Frame}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" SizeChanged="OnPictureSizeChanged" />
+                <!-- As large as the picture, so a box's place on it is its place in the recording. -->
+                <ItemsControl x:Name="BoxLayer" ItemsSource="{Binding Overlays.Items}" Focusable="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Width="{Binding ActualWidth, ElementName=Picture}" Height="{Binding ActualHeight, ElementName=Picture}"
+                              Visibility="{Binding Frame, Converter={StaticResource VisibleWhen}}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding BoxLeft}" />
+                            <Setter Property="Canvas.Top" Value="{Binding BoxTop}" />
+                            <Setter Property="Visibility" Value="{Binding ShowsBox, Converter={StaticResource VisibleWhen}}" />
+                            <Setter Property="Panel.ZIndex" Value="{Binding BoxOrder}" />
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:InputOverlayItem}">
+                            <Grid Width="{Binding BoxWidth}" Height="{Binding BoxHeight}">
+                                <Image Source="{Binding Picture}" Stretch="Fill" Opacity="{Binding Settings.Opacity}" RenderOptions.BitmapScalingMode="HighQuality"
+                                       Visibility="{Binding ShowsStandIn, Converter={StaticResource VisibleWhen}}" />
+                                <ContentControl Style="{StaticResource MoveBox}" IsTabStop="True" GotKeyboardFocus="OnBoxFocused"
+                                                AutomationProperties.Name="{Binding Name, StringFormat=Move {0}}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- The selected overlay's frame and corners, above every box so they can always be reached. -->
+                <Canvas Width="{Binding ActualWidth, ElementName=Picture}" Height="{Binding ActualHeight, ElementName=Picture}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        DataContext="{Binding Overlays.Selected}" Visibility="{Binding ShowsBox, Converter={StaticResource VisibleWhen}, FallbackValue=Collapsed, TargetNullValue=Collapsed}">
+                    <Grid Canvas.Left="{Binding BoxLeft}" Canvas.Top="{Binding BoxTop}" Width="{Binding BoxWidth}" Height="{Binding BoxHeight}">
+                        <Border BorderBrush="{StaticResource ViewerBrush}" BorderThickness="3" Opacity="0.6" IsHitTestVisible="False" />
+                        <Border BorderBrush="{StaticResource ViewerAccentBrush}" BorderThickness="1" Margin="1" IsHitTestVisible="False" />
+                        <Border Background="{StaticResource ViewerBrush}" CornerRadius="{StaticResource RadiusSmall}" Padding="5" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4" IsHitTestVisible="False"
+                                Visibility="{Binding Locked, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource ViewerAccentBrush}" />
+                        </Border>
+                        <Grid Visibility="{Binding CanMove, Converter={StaticResource VisibleWhen}}">
+                            <Thumb Tag="-1,-1" Style="{StaticResource SizeHandle}" Cursor="SizeNWSE" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-12,-12,0,0" AutomationProperties.Name="Resize from the top left" />
+                            <Thumb Tag="1,-1" Style="{StaticResource SizeHandle}" Cursor="SizeNESW" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-12,-12,0" AutomationProperties.Name="Resize from the top right" />
+                            <Thumb Tag="-1,1" Style="{StaticResource SizeHandle}" Cursor="SizeNESW" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-12,0,0,-12" AutomationProperties.Name="Resize from the bottom left" />
+                            <Thumb Tag="1,1" Style="{StaticResource SizeHandle}" Cursor="SizeNWSE" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,-12" AutomationProperties.Name="Resize from the bottom right" />
+                        </Grid>
+                    </Grid>
+                </Canvas>
+                <TextBlock Text="{Binding Message}" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding Message, Converter={StaticResource VisibleWhen}}" />
+            </Grid>
+        </Border>
+        <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize the Plugins panel"
+                      Visibility="{Binding ShowPlugins, Converter={StaticResource VisibleWhen}}" />
+        <Border x:Name="PluginsPanel" Grid.Column="2" Style="{StaticResource Card}" Padding="14,12"
+                Visibility="{Binding ShowPlugins, Converter={StaticResource VisibleWhen}}" DataContext="{Binding Overlays}">
+            <Grid>
+                <ScrollViewer Visibility="{Binding IsPicking, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,6,0">
+                        <TextBlock Text="Plugins" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                        <TextBlock Text="Input Overlay" FontWeight="SemiBold" />
+                        <TextBlock Text="Shows the keys, mouse buttons and controller buttons you press, in your clips and recordings. You can't remove it from a clip afterward." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,10" />
+                        <StackPanel Margin="0,0,0,10" Visibility="{Binding HasProfiles, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Text="Set up overlays for" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Label" AutomationProperties.Name="Set up overlays for"
+                                      ToolTip="Each game profile can have its own overlays" />
+                        </StackPanel>
+                        <TextBlock Text="A game profile can have its own overlays. Make one on the Profiles page, then pick it here." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Visibility="{Binding HasProfiles, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsProfile, Converter={StaticResource VisibleWhen}}" AutomationProperties.Name="Overlays this profile shows">
+                            <RadioButton Style="{StaticResource ChipToggle}" Content="Default" GroupName="OverlayMode" ToolTip="The same overlays as your default settings"
+                                         IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=Default}" />
+                            <RadioButton Style="{StaticResource ChipToggle}" Content="Its own" GroupName="OverlayMode" ToolTip="Starts with a copy of your default overlays"
+                                         IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=Own}" />
+                            <RadioButton Style="{StaticResource ChipToggle}" Content="None" GroupName="OverlayMode" ToolTip="No overlays in this game's clips"
+                                         IsChecked="{Binding Mode, Converter={StaticResource EnumEquals}, ConverterParameter=None}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding TargetNote}" TextWrapping="Wrap" Margin="0,8,0,10" Visibility="{Binding TargetNote, Converter={StaticResource VisibleWhen}}" />
+                        <DockPanel Margin="0,0,0,6" Visibility="{Binding HasOwnList, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource IconButton}" Content="&#xE7A7;" Command="{Binding UndoCommand}" ToolTip="{Binding UndoToolTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Undo" />
+                                <Button Style="{StaticResource IconButton}" Content="&#xE7A6;" Command="{Binding RedoCommand}" ToolTip="{Binding RedoToolTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Redo" />
+                                <Button Style="{StaticResource IconButton}" Content="{Binding LockAllGlyph}" Command="{Binding ToggleLockAllCommand}" IsEnabled="{Binding HasItems}" ToolTip="{Binding LockAllToolTip}" AutomationProperties.Name="{Binding LockAllToolTip}" />
+                                <Button Style="{StaticResource IconButton}" Content="&#xE765;" AutomationProperties.Name="Show the shortcuts" Click="OnShortcutsClicked">
+                                    <Button.ToolTip>
+                                        <ToolTip>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock FontFamily="{StaticResource UiFont}" LineHeight="20" Margin="0,0,18,0"><Run Text="Arrows" /><LineBreak /><Run Text="Shift + arrows" /><LineBreak /><Run Text="+ and -" /><LineBreak /><Run Text="Ctrl+Z, Ctrl+Y" /><LineBreak /><Run Text="Ctrl+C, X, V" /><LineBreak /><Run Text="Ctrl+D" /><LineBreak /><Run Text="Ctrl+L" /><LineBreak /><Run Text="H" /><LineBreak /><Run Text="Del" /><LineBreak /><Run Text="Esc" /></TextBlock>
+                                                <TextBlock FontFamily="{StaticResource UiFont}" LineHeight="20"><Run Text="Move" /><LineBreak /><Run Text="Move further" /><LineBreak /><Run Text="Resize (Shift for bigger steps)" /><LineBreak /><Run Text="Undo, redo" /><LineBreak /><Run Text="Copy, cut, paste" /><LineBreak /><Run Text="Duplicate" /><LineBreak /><Run Text="Lock or unlock" /><LineBreak /><Run Text="Show or hide" /><LineBreak /><Run Text="Remove" /><LineBreak /><Run Text="Clear the selection" /></TextBlock>
+                                            </StackPanel>
+                                        </ToolTip>
+                                    </Button.ToolTip>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Text="Overlays" Style="{StaticResource FieldLabel}" Margin="0" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ListBox x:Name="OverlayList" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Margin="0,0,0,8" AutomationProperties.Name="Your overlays"
+                                 Tag="{Binding}" ContextMenu="{StaticResource OverlayMenu}" PreviewMouseLeftButtonDown="OnListPressed"
+                                 HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 Visibility="{Binding HasItems, Converter={StaticResource VisibleWhen}}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:InputOverlayItem}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Remove this overlay"
+                                                AutomationProperties.Name="{Binding Name, StringFormat=Remove {0}}" CommandParameter="{Binding}"
+                                                Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{Binding LockGlyph}" ToolTip="{Binding LockToolTip}"
+                                                AutomationProperties.Name="{Binding Name, StringFormat=Lock or unlock {0}}" CommandParameter="{Binding}"
+                                                Command="{Binding DataContext.ToggleLockCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+                                        <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,0,4,0" ToolTip="Turn this overlay on or off"
+                                                  AutomationProperties.Name="{Binding Name, StringFormat=Show {0}}" />
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Button Style="{StaticResource PrimaryButton}" ui:Ui.Glyph="&#xE710;" Content="Add an overlay" Command="{Binding StartAddingCommand}" HorizontalAlignment="Left"
+                                ToolTip="{Binding AddToolTip}" ToolTipService.ShowOnDisabled="True" Visibility="{Binding HasOwnList, Converter={StaticResource VisibleWhen}}" />
+                        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource WarningBrush}" Visibility="{Binding Notice, Converter={StaticResource VisibleWhen}}" />
+
+                        <StackPanel DataContext="{Binding Selected}" Margin="0,14,0,0"
+                                    Visibility="{Binding DataContext.HasSelection, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Text="{Binding Problem}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Visibility="{Binding Problem, Converter={StaticResource VisibleWhen}}" />
+                            <TextBlock Text="Preset" Style="{StaticResource FieldLabel}" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Change" Margin="8,0,0,0" AutomationProperties.Name="Change the preset"
+                                        Command="{Binding DataContext.StartChangingCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" />
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <StackPanel Visibility="{Binding HasSeveralImages, Converter={StaticResource VisibleWhen}}">
+                                <TextBlock Text="Look" Style="{StaticResource FieldLabel}" />
+                                <ComboBox ItemsSource="{Binding Images}" SelectedItem="{Binding Image}" DisplayMemberPath="Name" AutomationProperties.Name="Look" />
+                            </StackPanel>
+
+                            <TextBlock Text="Position" Style="{StaticResource FieldLabel}" />
+                            <TextBlock Text="{Binding PositionHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <UniformGrid Rows="3" Columns="3" Width="132" HorizontalAlignment="Left" IsEnabled="{Binding CanMove}"
+                                         DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                                <UniformGrid.Resources>
+                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                        <Setter Property="Command" Value="{Binding SnapCommand}" />
+                                        <Setter Property="Margin" Value="0,0,4,4" />
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="MinHeight" Value="32" />
+                                        <Setter Property="ToolTip" Value="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource Self}}" />
+                                    </Style>
+                                    <Style TargetType="Rectangle">
+                                        <Setter Property="Width" Value="10" />
+                                        <Setter Property="Height" Value="6" />
+                                        <Setter Property="Fill" Value="{StaticResource TextBrush}" />
+                                    </Style>
+                                </UniformGrid.Resources>
+                                <Button CommandParameter="-1,-1" AutomationProperties.Name="Top left"><Grid Width="28" Height="18"><Rectangle HorizontalAlignment="Left" VerticalAlignment="Top" /></Grid></Button>
+                                <Button CommandParameter="0,-1" AutomationProperties.Name="Top"><Grid Width="28" Height="18"><Rectangle VerticalAlignment="Top" /></Grid></Button>
+                                <Button CommandParameter="1,-1" AutomationProperties.Name="Top right"><Grid Width="28" Height="18"><Rectangle HorizontalAlignment="Right" VerticalAlignment="Top" /></Grid></Button>
+                                <Button CommandParameter="-1,0" AutomationProperties.Name="Left"><Grid Width="28" Height="18"><Rectangle HorizontalAlignment="Left" /></Grid></Button>
+                                <Button CommandParameter="0,0" AutomationProperties.Name="Center"><Grid Width="28" Height="18"><Rectangle /></Grid></Button>
+                                <Button CommandParameter="1,0" AutomationProperties.Name="Right"><Grid Width="28" Height="18"><Rectangle HorizontalAlignment="Right" /></Grid></Button>
+                                <Button CommandParameter="-1,1" AutomationProperties.Name="Bottom left"><Grid Width="28" Height="18"><Rectangle HorizontalAlignment="Left" VerticalAlignment="Bottom" /></Grid></Button>
+                                <Button CommandParameter="0,1" AutomationProperties.Name="Bottom"><Grid Width="28" Height="18"><Rectangle VerticalAlignment="Bottom" /></Grid></Button>
+                                <Button CommandParameter="1,1" AutomationProperties.Name="Bottom right"><Grid Width="28" Height="18"><Rectangle HorizontalAlignment="Right" VerticalAlignment="Bottom" /></Grid></Button>
+                            </UniformGrid>
+
+                            <DockPanel Margin="0,10,0,0">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding SizePercent, StringFormat={}{0:0}%}" Style="{StaticResource Numeric}" ToolTip="Share of the picture's height" />
+                                <TextBlock Text="Size" />
+                            </DockPanel>
+                            <Slider Minimum="3" Maximum="100" SmallChange="1" LargeChange="5" Value="{Binding SizePercent}" IsEnabled="{Binding DataContext.Selected.CanMove, RelativeSource={RelativeSource AncestorType=ScrollViewer}, FallbackValue=False}" AutomationProperties.Name="Size" />
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding OpacityPercent, StringFormat={}{0:0}%}" Style="{StaticResource Numeric}" />
+                                <TextBlock Text="Opacity" />
+                            </DockPanel>
+                            <Slider Minimum="10" Maximum="100" SmallChange="1" LargeChange="10" Value="{Binding OpacityPercent}" AutomationProperties.Name="Opacity" />
+
+                            <StackPanel Visibility="{Binding UsesMouseMovement, Converter={StaticResource VisibleWhen}}" Margin="0,8,0,0">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding MouseSensitivity}" Style="{StaticResource Numeric}" />
+                                    <TextBlock Text="Mouse sensitivity" />
+                                </DockPanel>
+                                <Slider Minimum="1" Maximum="10" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" Value="{Binding MouseSensitivity}"
+                                        ToolTip="How strongly the overlay reacts when you move the mouse" AutomationProperties.Name="Mouse sensitivity" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding UsesGamepad, Converter={StaticResource VisibleWhen}}">
+                                <TextBlock Text="Controller" Style="{StaticResource FieldLabel}" />
+                                <ComboBox ItemsSource="{Binding DataContext.Controllers, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" SelectedValuePath="Value" DisplayMemberPath="Label"
+                                          SelectedValue="{Binding Controller}" DropDownOpened="OnControllersOpened" AutomationProperties.Name="Controller" />
+                                <TextBlock Text="Input mode" Style="{StaticResource FieldLabel}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource ChipToggle}" Content="Automatic" GroupName="OverlayPadMode" ToolTip="Works for most controllers"
+                                                 IsChecked="{Binding ControllerMode, Converter={StaticResource EnumEquals}, ConverterParameter=Automatic}" />
+                                    <RadioButton Style="{StaticResource ChipToggle}" Content="XInput" GroupName="OverlayPadMode" ToolTip="For Xbox controllers, and controllers switched to X mode"
+                                                 IsChecked="{Binding ControllerMode, Converter={StaticResource EnumEquals}, ConverterParameter=XInput}" />
+                                    <RadioButton Style="{StaticResource ChipToggle}" Content="DirectInput" GroupName="OverlayPadMode" Margin="0" ToolTip="For PlayStation and older controllers, and controllers switched to D mode"
+                                                 IsChecked="{Binding ControllerMode, Converter={StaticResource EnumEquals}, ConverterParameter=DirectInput}" />
+                                </StackPanel>
+                                <TextBlock Text="Try another mode if the overlay doesn't react or lights up the wrong buttons." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+
+                            <TextBlock Text="When to show it" Style="{StaticResource FieldLabel}" />
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource ChipToggle}" Content="Only in games" GroupName="OverlayShow" ToolTip="Shows it while you record a game, and only reacts while you're in that game"
+                                             IsChecked="{Binding Show, Converter={StaticResource EnumEquals}, ConverterParameter=InGames}" />
+                                <RadioButton Style="{StaticResource ChipToggle}" Content="Always" GroupName="OverlayShow" Margin="0" ToolTip="Shows it on the desktop and in other programs too"
+                                             IsChecked="{Binding Show, Converter={StaticResource EnumEquals}, ConverterParameter=Always}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <Border Style="{StaticResource WarningBanner}" Margin="0,10,0,0" Visibility="{Binding Warning, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" />
+                        </Border>
+                        <TextBlock Text="{Binding Note}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding Note, Converter={StaticResource VisibleWhen}}" />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Takes the panel's place, so the list gets its full height and only builds the rows in view. -->
+                <DockPanel Visibility="{Binding IsPicking, Converter={StaticResource VisibleWhen}}">
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" Margin="0,0,0,8" Command="{Binding CancelPickingCommand}" ToolTip="Close the list" AutomationProperties.Name="Close the list" />
+                        <TextBlock Text="Pick a preset" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBox x:Name="PresetSearch" DockPanel.Dock="Top" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=150}" ui:Ui.Placeholder="Search presets" AutomationProperties.Name="Search presets" Margin="0,0,0,8" />
+                    <WrapPanel DockPanel.Dock="Top">
+                        <RadioButton Style="{StaticResource ChipToggle}" Padding="9,6" Margin="0,0,5,8" Content="All" GroupName="OverlayKind" IsChecked="{Binding Kind, Converter={StaticResource EnumEquals}, ConverterParameter=All}" />
+                        <RadioButton Style="{StaticResource ChipToggle}" Padding="9,6" Margin="0,0,5,8" Content="Keyboard" GroupName="OverlayKind" IsChecked="{Binding Kind, Converter={StaticResource EnumEquals}, ConverterParameter=Keyboard}" />
+                        <RadioButton Style="{StaticResource ChipToggle}" Padding="9,6" Margin="0,0,5,8" Content="Mouse" GroupName="OverlayKind" IsChecked="{Binding Kind, Converter={StaticResource EnumEquals}, ConverterParameter=Mouse}" />
+                        <RadioButton Style="{StaticResource ChipToggle}" Padding="9,6" Margin="0,0,0,8" Content="Controller" GroupName="OverlayKind" IsChecked="{Binding Kind, Converter={StaticResource EnumEquals}, ConverterParameter=Controller}" />
+                    </WrapPanel>
+                    <Button DockPanel.Dock="Bottom" Content="Add your own preset" Command="{Binding AddOwnPresetCommand}" Margin="0,8,0,0" ToolTip="Pick a layout file and image made for the Input Overlay plugin" />
+                    <Grid>
+                        <ListBox x:Name="PresetList" ItemsSource="{Binding Presets}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Presets" MouseLeftButtonUp="OnPresetClicked" KeyDown="OnPresetKeyDown">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:OverlayPresetRow}">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Width="104" Height="60" Padding="4" Background="{StaticResource ControlBrush}" CornerRadius="{StaticResource RadiusSmall}" Margin="0,0,10,0">
+                                            <Image Source="{Binding Picture}" Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Details}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="No preset matches. Try another word or pick All." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="4" VerticalAlignment="Top"
+                                   Visibility="{Binding Presets.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                    </Grid>
+                </DockPanel>
+            </Grid>
+        </Border>
+        </Grid>
+        <StackPanel Grid.Row="3" Margin="0,10,0,0">
+            <TextBlock Text="{Binding RateText, StringFormat=Preview: {0}}" Style="{StaticResource Muted}" TextWrapping="Wrap"
+                       Visibility="{Binding RateText, Converter={StaticResource VisibleWhen}}" />
+            <TextBlock Text="{Binding FormatText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+        </StackPanel>
+    </Grid>
+</UserControl>

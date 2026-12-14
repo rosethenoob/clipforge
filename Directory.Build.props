@@ -1,0 +1,16 @@
+<Project>
+  <!-- Shared C# settings for every ClipForge project. -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Company>ClipForge</Company>
+    <Product>ClipForge</Product>
+    <Version>0.1.0</Version>
+    <!-- Offline-first: the app never needs these at runtime. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

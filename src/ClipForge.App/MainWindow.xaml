@@ -1,0 +1,11 @@
+<Window x:Class="ClipForge.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ClipForge" Width="1240" Height="800" MinWidth="960" MinHeight="620"
+        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterScreen"
+        TextOptions.TextFormattingMode="Display">
+    <Window.InputBindings>
+        <!-- F1 opens Help at the topic about the page on screen (only while ClipForge has focus; never a global hotkey). -->
+        <KeyBinding Key="F1" Command="{Binding HelpCommand}" />
+    </Window.InputBindings>
+</Window>

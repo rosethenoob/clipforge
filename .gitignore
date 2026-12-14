@@ -1,0 +1,22 @@
+# Build output and packages. The installer and zips go on the GitHub Releases page.
+/.vs/
+/build/
+/dist/
+bin/
+obj/
+TestResults/
+__pycache__/
+*.pyc
+*.user
+
+# Downloaded or built by the scripts in scripts/ (see docs/BUILD.md). SDL3 is small, and the engine needs it to build.
+/third_party/*
+!/third_party/sdl3/
+
+# Working notes that stay on the developer's PC. scripts/package-source.ps1 leaves out the same files.
+/docs/ARCHITECTURE.md
+/docs/CONVENTIONS.md
+/docs/DESIGN_SYSTEM.md
+/docs/LIMITATIONS.md
+/docs/OFFLINE.md
+/docs/TESTING.md

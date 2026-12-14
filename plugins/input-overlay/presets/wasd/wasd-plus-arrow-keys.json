@@ -1,0 +1,172 @@
+{
+    "default_width": 0,
+    "default_height": 0,
+    "space_h": 0,
+    "space_v": 0,
+    "flags": 0,
+    "overlay_width": 783,
+    "overlay_height": 390,
+    "elements": [
+        {
+            "type": 1,
+            "pos": [
+                167,
+                0
+            ],
+            "id": "A",
+            "z_level": 0,
+            "mapping": [
+                641,
+                1,
+                157,
+                128
+            ],
+            "code": 48
+        },
+        {
+            "type": 1,
+            "pos": [
+                300,
+                0
+            ],
+            "id": "S",
+            "z_level": 0,
+            "mapping": [
+                801,
+                1,
+                157,
+                128
+            ],
+            "code": 66
+        },
+        {
+            "type": 1,
+            "pos": [
+                0,
+                131
+            ],
+            "id": "Shift",
+            "z_level": 0,
+            "mapping": [
+                481,
+                2,
+                157,
+                128
+            ],
+            "code": 144
+        },
+        {
+            "type": 1,
+            "pos": [
+                133,
+                131
+            ],
+            "id": "Z",
+            "z_level": 0,
+            "mapping": [
+                481,
+                264,
+                157,
+                128
+            ],
+            "code": 73
+        },
+        {
+            "type": 1,
+            "pos": [
+                266,
+                131
+            ],
+            "id": "X",
+            "z_level": 0,
+            "mapping": [
+                641,
+                263,
+                157,
+                128
+            ],
+            "code": 71
+        },
+        {
+            "type": 1,
+            "pos": [
+                108,
+                262
+            ],
+            "id": "Space Bar",
+            "z_level": "0",
+            "mapping": [
+                1134,
+                527,
+                275,
+                128
+            ],
+            "code": 83
+        },
+        {
+            "type": 1,
+            "pos": [
+                359,
+                262
+            ],
+            "id": "Left",
+            "z_level": "0",
+            "mapping": [
+                961,
+                787,
+                157,
+                128
+            ],
+            "code": 108
+        },
+        {
+            "type": 1,
+            "pos": [
+                524,
+                131
+            ],
+            "id": "Up",
+            "z_level": "0",
+            "mapping": [
+                1120,
+                787,
+                157,
+                128
+            ],
+            "code": 107
+        },
+        {
+            "type": 1,
+            "pos": [
+                492,
+                262
+            ],
+            "id": "Down",
+            "z_level": "0",
+            "mapping": [
+                1281,
+                787,
+                157,
+                128
+            ],
+            "code": 110
+        },
+        {
+            "type": 1,
+            "pos": [
+                626,
+                262
+            ],
+            "id": "Right",
+            "z_level": "0",
+            "mapping": [
+                1442,
+                787,
+                157,
+                128
+            ],
+            "code": 109
+        }
+    ],
+    "version": 508
+}

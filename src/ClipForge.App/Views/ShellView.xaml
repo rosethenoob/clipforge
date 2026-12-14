@@ -1,0 +1,103 @@
+<UserControl x:Class="ClipForge.App.Views.ShellView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:ClipForge.App.ViewModels"
+             xmlns:views="clr-namespace:ClipForge.App.Views"
+             xmlns:ui="clr-namespace:ClipForge.App.Themes"
+             FontSize="{StaticResource FontBody}" FontFamily="{StaticResource UiFont}" Foreground="{StaticResource TextBrush}"
+             Background="{StaticResource BackgroundBrush}">
+    <UserControl.Resources>
+        <DataTemplate DataType="{x:Type vm:HomeViewModel}"><views:HomeView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:LibraryViewModel}"><views:LibraryView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SessionsViewModel}"><views:SessionsView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PreviewViewModel}"><views:PreviewView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:EditorViewModel}"><views:EditorView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MarkupViewModel}"><views:MarkupView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ProfilesViewModel}"><views:ProfilesView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SetupViewModel}"><views:SetupView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}"><views:DiagnosticsView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:GuideViewModel}"><views:GuideView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CreditsViewModel}"><views:CreditsView ui:UiMotion.EnterFrom="10" /></DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border x:Name="Navigation" Width="200" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="6,10">
+                <Button x:Name="CollapseButton" DockPanel.Dock="Top" Style="{StaticResource IconButton}" Content="&#xE700;" Width="44" Height="36"
+                        HorizontalAlignment="Left" Margin="0,0,0,12" Click="OnCollapse" Visibility="{StaticResource FullLayoutOnly}"
+                        ToolTip="Show or hide the menu labels" AutomationProperties.Name="Show or hide the menu labels" />
+
+                <StackPanel DockPanel.Dock="Bottom">
+                    <RadioButton Style="{StaticResource NavButton}" Content="Help" ui:Ui.Glyph="&#xE897;" GroupName="Nav" ToolTip="How everything works. F1 opens the topic about the page you're on."
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Guide}" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Credits" ui:Ui.Glyph="&#xEB51;" GroupName="Nav" ToolTip="The people and projects ClipForge is built on"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Credits}" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Diagnostics" ui:Ui.Glyph="&#xE9D9;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Diagnostics}" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Settings" ui:Ui.Glyph="&#xE713;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Settings}" />
+
+                    <!-- What capture is doing, on every page. Click to go Home, where it can be changed. -->
+                    <Button x:Name="StatusButton" Style="{StaticResource QuietButton}" Command="{Binding NavigateCommand}" CommandParameter="{x:Static vm:Page.Home}"
+                            HorizontalContentAlignment="Left" Padding="12,8" Margin="0,8,0,0" ToolTip="{Binding Home.StatusTitle}"
+                            AutomationProperties.Name="{Binding Home.ShortStatus}" Visibility="{StaticResource FullLayoutOnly}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontSize="14" Width="20" Margin="0,0,10,0" ui:UiMotion.PulseOn="{Binding Home.ShortStatus}">
+                                <TextBlock.Style>
+                                    <!-- A different shape per state, so color isn't the only sign. -->
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                        <Setter Property="Text" Value="&#xE71A;" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Home.IsReplayActive}" Value="True">
+                                                <Setter Property="Text" Value="&#xE73E;" />
+                                                <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Home.IsRecording}" Value="True">
+                                                <Setter Property="Text" Value="&#xE7C8;" />
+                                                <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Home.IsFaulted}" Value="True">
+                                                <Setter Property="Text" Value="&#xE7BA;" />
+                                                <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock x:Name="StatusLabel" Text="{Binding Home.ShortStatus}" FontSize="{StaticResource FontSmall}" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                    <RadioButton Style="{StaticResource NavButton}" Content="Home" ui:Ui.Glyph="&#xE80F;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Home}" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Preview" ui:Ui.Glyph="&#xE7F4;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Preview}" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Library" ui:Ui.Glyph="&#xE8F1;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Clips}" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Sessions" ui:Ui.Glyph="&#xE714;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Sessions}" />
+                    <Separator Margin="12,8" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Editor" ui:Ui.Glyph="&#xE8C6;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Editor}" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Mark up" ui:Ui.Glyph="&#xE70F;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Markup}" />
+                    <RadioButton Style="{StaticResource NavButton}" Content="Profiles" ui:Ui.Glyph="&#xE7FC;" GroupName="Nav"
+                                 IsChecked="{Binding CurrentPage, Converter={StaticResource EnumEquals}, ConverterParameter=Profiles}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <ContentControl Grid.Column="1" Content="{Binding CurrentView}" Focusable="False" />
+    </Grid>
+</UserControl>

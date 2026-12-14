@@ -1,0 +1,492 @@
+{
+    "default_width": 44,
+    "default_height": 44,
+    "space_h": 0,
+    "space_v": 0,
+    "flags": 0,
+    "overlay_width": 379,
+    "overlay_height": 328,
+    "elements": [
+        {
+            "type": 1,
+            "pos": [
+                0,
+                0
+            ],
+            "id": "prnt",
+            "z_level": "0",
+            "mapping": [
+                856,
+                12,
+                44,
+                44
+            ],
+            "code": 0
+        },
+        {
+            "type": 1,
+            "pos": [
+                48,
+                0
+            ],
+            "id": "scroll_lock",
+            "z_level": "0",
+            "mapping": [
+                912,
+                12,
+                44,
+                44
+            ],
+            "code": 0
+        },
+        {
+            "type": 1,
+            "pos": [
+                96,
+                0
+            ],
+            "id": "pause_break",
+            "z_level": "0",
+            "mapping": [
+                968,
+                12,
+                44,
+                44
+            ],
+            "code": 98
+        },
+        {
+            "type": 1,
+            "pos": [
+                191,
+                92
+            ],
+            "id": "numlock",
+            "z_level": "0",
+            "mapping": [
+                1024,
+                12,
+                44,
+                44
+            ],
+            "code": 112
+        },
+        {
+            "type": 1,
+            "pos": [
+                239,
+                92
+            ],
+            "id": "keypad_slash",
+            "z_level": "0",
+            "mapping": [
+                1080,
+                12,
+                44,
+                44
+            ],
+            "code": 0
+        },
+        {
+            "type": 1,
+            "pos": [
+                287,
+                92
+            ],
+            "id": "keypad_asterisk",
+            "z_level": "0",
+            "mapping": [
+                1136,
+                12,
+                44,
+                44
+            ],
+            "code": 125
+        },
+        {
+            "type": 1,
+            "pos": [
+                335,
+                92
+            ],
+            "id": "keypad_minus",
+            "z_level": "0",
+            "mapping": [
+                1192,
+                12,
+                44,
+                44
+            ],
+            "code": 126
+        },
+        {
+            "type": 1,
+            "pos": [
+                335,
+                140
+            ],
+            "id": "keypad_plus",
+            "z_level": "0",
+            "mapping": [
+                1192,
+                124,
+                44,
+                92
+            ],
+            "code": 128
+        },
+        {
+            "type": 1,
+            "pos": [
+                287,
+                140
+            ],
+            "id": "keypad_9",
+            "z_level": "0",
+            "mapping": [
+                1136,
+                124,
+                44,
+                44
+            ],
+            "code": 121
+        },
+        {
+            "type": 1,
+            "pos": [
+                239,
+                140
+            ],
+            "id": "keypad_8",
+            "z_level": "0",
+            "mapping": [
+                1080,
+                124,
+                44,
+                44
+            ],
+            "code": 120
+        },
+        {
+            "type": 1,
+            "pos": [
+                191,
+                140
+            ],
+            "id": "keypad_7",
+            "z_level": "0",
+            "mapping": [
+                1024,
+                124,
+                44,
+                44
+            ],
+            "code": 119
+        },
+        {
+            "type": 1,
+            "pos": [
+                96,
+                92
+            ],
+            "id": "page_up",
+            "z_level": "0",
+            "mapping": [
+                968,
+                124,
+                44,
+                44
+            ],
+            "code": 105
+        },
+        {
+            "type": 1,
+            "pos": [
+                48,
+                92
+            ],
+            "id": "home",
+            "z_level": "0",
+            "mapping": [
+                912,
+                124,
+                44,
+                44
+            ],
+            "code": 103
+        },
+        {
+            "type": 1,
+            "pos": [
+                0,
+                92
+            ],
+            "id": "insert",
+            "z_level": "0",
+            "mapping": [
+                856,
+                124,
+                44,
+                44
+            ],
+            "code": 101
+        },
+        {
+            "type": 1,
+            "pos": [
+                0,
+                140
+            ],
+            "id": "delete",
+            "z_level": "0",
+            "mapping": [
+                856,
+                236,
+                44,
+                44
+            ],
+            "code": 102
+        },
+        {
+            "type": 1,
+            "pos": [
+                48,
+                140
+            ],
+            "id": "end",
+            "z_level": "0",
+            "mapping": [
+                912,
+                236,
+                44,
+                44
+            ],
+            "code": 104
+        },
+        {
+            "type": 1,
+            "pos": [
+                96,
+                140
+            ],
+            "id": "page_down",
+            "z_level": "0",
+            "mapping": [
+                968,
+                236,
+                44,
+                44
+            ],
+            "code": 106
+        },
+        {
+            "type": 1,
+            "pos": [
+                191,
+                188
+            ],
+            "id": "keypad_4",
+            "z_level": "0",
+            "mapping": [
+                1024,
+                236,
+                44,
+                44
+            ],
+            "code": 116
+        },
+        {
+            "type": 1,
+            "pos": [
+                239,
+                188
+            ],
+            "id": "keypad_5",
+            "z_level": "0",
+            "mapping": [
+                1080,
+                236,
+                44,
+                44
+            ],
+            "code": 117
+        },
+        {
+            "type": 1,
+            "pos": [
+                287,
+                188
+            ],
+            "id": "keypad_6",
+            "z_level": "0",
+            "mapping": [
+                1136,
+                236,
+                44,
+                44
+            ],
+            "code": 118
+        },
+        {
+            "type": 1,
+            "pos": [
+                335,
+                236
+            ],
+            "id": "keypad_enter",
+            "z_level": "0",
+            "mapping": [
+                1192,
+                332,
+                44,
+                92
+            ],
+            "code": 129
+        },
+        {
+            "type": 1,
+            "pos": [
+                287,
+                236
+            ],
+            "id": "keypad_3",
+            "z_level": "0",
+            "mapping": [
+                1136,
+                348,
+                44,
+                44
+            ],
+            "code": 115
+        },
+        {
+            "type": 1,
+            "pos": [
+                239,
+                236
+            ],
+            "id": "keypad_2",
+            "z_level": "0",
+            "mapping": [
+                1080,
+                348,
+                44,
+                44
+            ],
+            "code": 114
+        },
+        {
+            "type": 1,
+            "pos": [
+                192,
+                236
+            ],
+            "id": "keypad_1",
+            "z_level": "0",
+            "mapping": [
+                1024,
+                348,
+                44,
+                44
+            ],
+            "code": 113
+        },
+        {
+            "type": 1,
+            "pos": [
+                287,
+                284
+            ],
+            "id": "keypad_period",
+            "z_level": "0",
+            "mapping": [
+                1136,
+                460,
+                44,
+                44
+            ],
+            "code": 130
+        },
+        {
+            "type": 1,
+            "pos": [
+                191,
+                284
+            ],
+            "id": "keypad_0",
+            "z_level": "0",
+            "mapping": [
+                1032,
+                460,
+                92,
+                44
+            ],
+            "code": 122
+        },
+        {
+            "type": 1,
+            "pos": [
+                96,
+                284
+            ],
+            "id": "right_arrow",
+            "z_level": "0",
+            "mapping": [
+                968,
+                460,
+                44,
+                44
+            ],
+            "code": 109
+        },
+        {
+            "type": 1,
+            "pos": [
+                48,
+                284
+            ],
+            "id": "down_arrow",
+            "z_level": "0",
+            "mapping": [
+                912,
+                460,
+                44,
+                44
+            ],
+            "code": 110
+        },
+        {
+            "type": 1,
+            "pos": [
+                0,
+                284
+            ],
+            "id": "left_arrow",
+            "z_level": "0",
+            "mapping": [
+                856,
+                460,
+                44,
+                44
+            ],
+            "code": 108
+        },
+        {
+            "type": 1,
+            "pos": [
+                48,
+                236
+            ],
+            "id": "up_arrow",
+            "z_level": "0",
+            "mapping": [
+                912,
+                348,
+                44,
+                44
+            ],
+            "code": 107
+        }
+    ],
+    "version": 508
+}
