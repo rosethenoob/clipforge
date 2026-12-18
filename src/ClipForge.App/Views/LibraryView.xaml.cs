@@ -104,8 +104,22 @@ public partial class LibraryView : UserControl
 
     private void OnSmallerCopyClick(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is MenuItem { DataContext: int megabytes } && sender is MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement target } })
-            _viewModel?.MakeCopy(target.DataContext as ClipItemViewModel, megabytes);
+        if (e.OriginalSource is not MenuItem { DataContext: SizeChoice choice } || sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement target } })
+            return;
+        var megabytes = choice.Megabytes ?? Services.Dialogs.AskNumber("Make a smaller copy", "The most it may be, in MB. Discord's free limit is 10 MB.",
+            "Make the copy", 8, 1, 4000, "Size in MB");
+        if (megabytes is { } size)
+            _viewModel?.MakeCopy(target.DataContext as ClipItemViewModel, size);
+    }
+
+    private void OnTrimStartClick(object sender, RoutedEventArgs e) => _viewModel?.SetTrimStart(Player.CurrentSeconds);
+
+    private void OnTrimEndClick(object sender, RoutedEventArgs e) => _viewModel?.SetTrimEnd(Player.CurrentSeconds);
+
+    private void OnGifClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is MenuItem { DataContext: ClipForge.Core.Media.GifSize size } && sender is MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement target } })
+            _viewModel?.MakeGif(target.DataContext as ClipItemViewModel, size);
     }
 
     private void LoadSelected()
@@ -242,7 +256,11 @@ public partial class LibraryView : UserControl
         switch (e.Key)
         {
             case Key.Delete:
-                _viewModel.DeleteCommand.Execute(null);
+                // Shift+Delete skips the Recycle Bin, as in File Explorer. Both ask first.
+                if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+                    _viewModel.DeletePermanentlyCommand.Execute(null);
+                else
+                    _viewModel.DeleteCommand.Execute(null);
                 e.Handled = true;
                 break;
             case Key.Space:

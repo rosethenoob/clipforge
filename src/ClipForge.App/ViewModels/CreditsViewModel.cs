@@ -26,6 +26,13 @@ public sealed partial class CreditsViewModel
 
     public IReadOnlyList<CreditGroup> Groups { get; } =
     [
+        // The names are written the way the testers asked for them.
+        new("Testers",
+        [
+            new("snow", ""),
+            new("Michael", ""),
+            new("Flitch / Fluf / flu / fluflitch", ""),
+        ]),
         new("Recording and video",
         [
             new("OBS Studio", "Lain Bailey and the OBS Project contributors. ClipForge records with OBS's capture engine.", "GPL-2.0 or later", "https://obsproject.com"),

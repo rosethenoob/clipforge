@@ -27,7 +27,8 @@ GAME_HZ, OTHER_HZ = 500, 3000
 NO_WINDOW = 0x08000000
 
 
-# A window is how the engine finds a program, so the player has one: off the screen, never focused, deaf to keys.
+# A window is how OBS finds a program, so the player has one: off the screen, never focused, deaf to keys.
+# With "hidden" it has none, like an app closed to the tray.
 PLAYER = """
 using System; using System.Drawing; using System.Media; using System.Windows.Forms;
 class Player : Form {
@@ -35,6 +36,7 @@ class Player : Form {
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; } }
     [STAThread] static void Main(string[] args) {
         new SoundPlayer(args[0]).PlayLooping();
+        if (args.Length > 1 && args[1] == "hidden") { System.Threading.Thread.Sleep(-1); return; }
         Application.Run(new Player { Text = "ClipForge sound test", StartPosition = FormStartPosition.Manual,
             Location = new Point(-4000, -4000), Size = new Size(200, 100), FormBorderStyle = FormBorderStyle.FixedSingle });
     }
@@ -50,14 +52,14 @@ def build_player(data: Path) -> Path:
     return exe
 
 
-def play(exe: Path, hz: int) -> subprocess.Popen:
+def play(exe: Path, hz: int, hidden: bool = False) -> subprocess.Popen:
     sound = exe.with_suffix(".wav")
     with wave.open(str(sound), "wb") as file:  # one second holds whole periods, so it loops without a click
         file.setnchannels(1)
         file.setsampwidth(2)
         file.setframerate(48000)
         file.writeframes(array.array("h", (round(LEVEL * 32767 * math.sin(2 * math.pi * hz * i / 48000)) for i in range(48000))).tobytes())
-    return subprocess.Popen([str(exe), str(sound)], creationflags=NO_WINDOW)
+    return subprocess.Popen([str(exe), str(sound)] + (["hidden"] if hidden else []), creationflags=NO_WINDOW)
 
 
 def tones(path: Path, track: int, start: float, length: float = 2.0):
@@ -143,6 +145,24 @@ def main() -> int:
         engine.call("setGameAudio", window="")
         time.sleep(1)
         record("no game, one app picked", {1: (1, 1), 2: (1, 1), 4: (0, 1)}, device_tracks=(1, 2))
+
+        # The app track finds apps by program name, not by window: one closed to the tray is still recorded.
+        engine.call("setGameAudio", window="::cfprobe-game.exe")
+        players[1].kill()
+        time.sleep(1)
+        players[1] = play(other_exe, OTHER_HZ, hidden=True)
+        time.sleep(3)
+        record("app with no window", {2: (1, 0), 4: (0, 1)})
+        listed = [i["value"] for i in engine.call("listOptions", sourceType="clipforge_app_audio", property="window")["items"]]
+        found = any(v.lower().endswith(":cfprobe-other.exe") for v in listed)
+        print(f"{'ok    ' if found else 'FAILED'} the app with no window can be picked")
+        if not found:
+            failures.append("app list")
+
+        # A second copy of the app is recorded too, so its tone is there twice.
+        players.append(play(other_exe, OTHER_HZ, hidden=True))
+        time.sleep(3)
+        record("two copies of the app", {2: (1, 0), 4: (0, 2)})
         engine.call("shutdown", timeout=30)
         engine.proc.wait(timeout=30)
     finally:

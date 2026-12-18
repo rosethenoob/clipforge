@@ -239,6 +239,18 @@ public sealed partial class ClipLibrary(IClipIndex index, EditProjectStore edits
         Forget(clip);
     }
 
+    /// <summary>
+    /// Like <see cref="Delete(ClipRecord)"/>, but the file is deleted for good instead of going to the Recycle Bin.
+    /// The user asked for this explicitly, after a warning that it can't be undone.
+    /// </summary>
+    /// <exception cref="IOException">The file couldn't be deleted (in use). Nothing was removed.</exception>
+    public void DeletePermanently(ClipRecord clip)
+    {
+        // File.Delete is a no-op for a file that's already gone, so a missing clip just leaves the Library.
+        File.Delete(clip.FilePath);
+        Forget(clip);
+    }
+
     /// <summary>The same for a session, whether or not its recording is in the Library.</summary>
     public void Delete(SessionRecord session)
     {
@@ -257,6 +269,16 @@ public sealed partial class ClipLibrary(IClipIndex index, EditProjectStore edits
         else
             index.Delete(clip.Id);
         DeleteThumbnail(clip);
+    }
+
+    /// <summary>
+    /// The user's "Remove from Library": the entry goes, the file stays where it is, and rescans leave it out.
+    /// Kept out also when the file is missing, because a file moved back later would otherwise reappear.
+    /// </summary>
+    public void RemoveFromLibrary(ClipRecord clip)
+    {
+        Forget(clip);
+        index.Exclude(clip.FilePath);
     }
 
     private void DeleteThumbnail(ClipRecord? clip)
@@ -293,8 +315,11 @@ public sealed partial class ClipLibrary(IClipIndex index, EditProjectStore edits
     public StoragePlan PlanCleanup(string libraryRoot, StorageSettings settings, long freeBytes, DateTime nowUtc)
     {
         var needed = FilesNeeded();
+        var archive = settings.ArchiveRoot;
         var candidates = index.All()
             .Where(c => c.Status is ClipStatus.Ready or ClipStatus.Recovered && File.Exists(c.FilePath))
+            // Clips already moved to the second drive aren't on this one: they don't count and can't be moved again.
+            .Where(c => archive.Length == 0 || !ClipPathBuilder.IsUnderRoot(archive, c.FilePath))
             .Select(c => Candidate(c, libraryRoot, needed));
         return StoragePolicy.Plan(candidates, settings, freeBytes, nowUtc);
     }
@@ -309,8 +334,18 @@ public sealed partial class ClipLibrary(IClipIndex index, EditProjectStore edits
     /// looked up again first, so a clip protected, favorited or opened in the
     /// Editor meanwhile is kept.
     /// </remarks>
-    public int CleanUp(StoragePlan plan, string libraryRoot)
+    /// <param name="archiveRoot">
+    /// Where to move the files instead (same folders below it as in the clips folder), or "" to delete them. If it
+    /// can't be reached (an unplugged drive), nothing is touched: deleting clips the user wanted kept would be worse
+    /// than going over a limit for a while.
+    /// </param>
+    public int CleanUp(StoragePlan plan, string libraryRoot, string archiveRoot = "")
     {
+        if (archiveRoot.Length > 0 && !ArchiveReachable(archiveRoot))
+        {
+            index.LogActivity("cleanup", $"Didn't move old clips: {archiveRoot} can't be reached.");
+            return 0;
+        }
         var removed = 0;
         foreach (var (candidate, reason) in plan.Deletions)
         {
@@ -319,9 +354,20 @@ public sealed partial class ClipLibrary(IClipIndex index, EditProjectStore edits
             var name = Path.GetFileName(clip.FilePath);
             try
             {
-                File.Delete(clip.FilePath);
-                Forget(clip);
-                index.LogActivity("cleanup", $"Deleted {name}: {reason}.");
+                if (archiveRoot.Length > 0)
+                {
+                    var to = ArchivePath(clip.FilePath, libraryRoot, archiveRoot);
+                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    File.Move(clip.FilePath, to); // across drives: copied, then removed only once the copy is whole
+                    index.MoveFile(clip, to, clip.Title);
+                    index.LogActivity("cleanup", $"Moved {name} to {Path.GetDirectoryName(to)}: {reason}.");
+                }
+                else
+                {
+                    File.Delete(clip.FilePath);
+                    Forget(clip);
+                    index.LogActivity("cleanup", $"Deleted {name}: {reason}.");
+                }
                 removed++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -330,6 +376,28 @@ public sealed partial class ClipLibrary(IClipIndex index, EditProjectStore edits
             }
         }
         return removed;
+    }
+
+    /// <summary>The same place below the archive folder as below the clips folder, never over an existing file.</summary>
+    public static string ArchivePath(string filePath, string libraryRoot, string archiveRoot)
+    {
+        var relative = Path.GetRelativePath(libraryRoot, filePath);
+        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            relative = Path.GetFileName(filePath);
+        return ClipPathBuilder.MakeUnique(Path.Combine(archiveRoot, relative));
+    }
+
+    private static bool ArchiveReachable(string archiveRoot)
+    {
+        try
+        {
+            Directory.CreateDirectory(archiveRoot);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private sealed record NeededFiles(HashSet<string> ByEdits, HashSet<string> Bookmarked, HashSet<string> BookmarkedSessions);

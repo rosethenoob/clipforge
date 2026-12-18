@@ -23,7 +23,7 @@ The first time ClipForge starts, a short setup asks:
 
 - what to record: just the game, or your whole monitor;
 - how sharp clips should be: Lighter, Recommended or Sharper, with a suggestion based on your PC;
-- whether to record game sound and your mic (live meters show what it hears);
+- whether to record your output device and your mic (live meters show what it hears);
 - which key saves a clip.
 
 It then records a 5-second test clip and tells you what it heard and whether any frames were dropped. The test clip
@@ -44,6 +44,7 @@ the setup again, go to **Settings > General > Run setup again**.
 | **Ctrl+Alt+F9** | Start or stop a session recording |
 | **Alt+F9** | Bookmark the current moment while recording a session |
 | **Ctrl+Alt+O** | Show or hide the status overlay |
+| *(pick one)* | Copy your newest clip, ready to paste into a chat |
 
 To change a shortcut, open **Settings > Shortcuts**, click its box and press the keys you want. If another app
 already uses that combination, ClipForge tells you so you can pick a different one. Pressing save twice in quick
@@ -53,6 +54,11 @@ succession gives you one clip.
 > ClipForge job: games and other apps won't get it.
 
 ClipForge's shortcuts are off while you're clicked into a shortcut box, so you can press one that's already in use.
+
+To save clips from a controller, click the box next to **Save clip with a controller**, hold one button or up to
+three together, then let go. It works while you hold other buttons, so you can save mid-fight. Xbox, PlayStation,
+Switch and most other controllers work without Steam Input, and PlayStation buttons get their own names, like
+**Share+R1**. **Clear** turns it off.
 
 ### A second save shortcut
 
@@ -146,6 +152,11 @@ Choose the source under **Settings > What to capture**:
 
 Home always shows what's being recorded.
 
+If a game has been fullscreen for 20 seconds and game capture still can't attach to it, ClipForge warns you. The
+first time it records a game, it also takes a few frames to check that the picture isn't black or stuck. The frames
+are deleted right away, and each game is only checked once. If something's wrong, Home offers **Record whole
+monitor**, or **Don't warn me for this game** if the game is fine.
+
 ## Preview
 
 <!-- topic: E7B3 | Preview | See exactly what goes into your clips -->
@@ -172,7 +183,8 @@ ClipForge records game sound and your microphone. Each clip has separate audio t
 2. the game;
 3. your microphone;
 4. everything else, or up to three apps of your choice, such as Discord or Spotify, each on its own track. Add apps
-   under **Settings > Audio > Advanced**, where each one also has its own volume slider.
+   under **Settings > Audio > Advanced**, where each one also has its own volume slider. An app is recorded even when
+   it's closed to the notification area, and so is every copy of it that's running.
 
 **Game sound comes from** in **Settings > Audio** decides what goes where:
 
@@ -186,6 +198,10 @@ The first two work whichever device the game plays on. If your sound goes throug
 use **Just the game**, because the mixer plays the game a second time. Until a game is found, ClipForge records the
 output device you picked instead. If you leave the output device on **Default** and Windows switches to another device (for example when
 you plug in headphones), ClipForge follows it.
+
+Two choices clean up your mic. **Reduce background noise** takes fans, hum and keyboard clatter out of your voice.
+**Only record the mic while I talk (noise gate)** keeps the mic silent between words, so breathing and room sound stay
+out. If the gate cuts off the start of quiet words, turn it off. Both apply right away and don't restart instant replay.
 
 In the **Editor**, each sound has [its own row](#editing-sound), so you can turn the mic down or mute it without
 touching the game. ClipForge never changes
@@ -204,6 +220,13 @@ Library. Small arrows above the time bar mark your bookmarks; click one to jump 
 20 seconds before the bookmark to 10 seconds after it, and you can change that under **Settings > Session recording**.
 Sessions are saved as MKV files, so a crash or power cut
 won't ruin the recording.
+
+Above the bookmarks, a line shows the whole session: clips you saved while it recorded in green, bookmarks in your
+accent color, screenshots as light dots and, once you've looked for them, loud moments along the bottom. Point at a
+mark to see what it is, and click it to watch that moment or play that clip.
+
+**Make a highlight reel** puts every bookmark's moment one after the other in a single video and adds it to your
+Library. Moments that overlap play once. A reel is encoded again, so it takes a little while; **Stop** cancels it.
 
 **Delete session** moves the recording to the Recycle Bin and removes the session and its bookmarks. Clips you
 already made from it stay. If you deleted or moved a recording yourself, its session shows **File missing**; use
@@ -256,14 +279,22 @@ ClipForge. A recording with less than 3 seconds of sound is too short to judge, 
   - Full screen opens on the screen ClipForge is on. There, **Space** plays or pauses, **←/→** step a frame
     (hold Shift for 5 seconds), **M** mutes, and **F** or **Esc** leaves full screen.
 - Drag the line beside the clip details to make the player bigger or smaller.
+- **Trim** keeps part of a clip without opening the Editor. Play or scrub to where it should start and press **Start
+  here**, then do the same for **End here**, and press **Save trimmed copy**. The copy is saved next to the original,
+  which stays as it was. Nothing is encoded again, so the quality is the same, but the copy can start up to a second
+  before your Start.
 - The **…** button has the rest: open with another app, copy the file path, or make a montage. Right-clicking a clip
   opens the same menu.
 - **Protect** a clip so automatic cleanup never removes it.
 - Renaming a clip keeps your saved edits, sessions and bookmarks pointing at it.
-- Deleting a clip moves its file to the Recycle Bin, so you can get it back.
+- Deleting a clip moves its file to the Recycle Bin and takes it out of the Library. If you restore it from the
+  Recycle Bin, **Rescan folders** brings it back. **Delete permanently** (or Shift+Delete) skips the Recycle Bin, so
+  the file can't be brought back.
+- **Remove from Library** takes a clip out of the Library and leaves the file where it is. Rescans leave it out
+  too. To list it again, move or rename the file inside your clips folder and press **Rescan folders**.
 - If you delete or move a file yourself, the Library marks it **File missing** the next time it shows the list.
-  Use **Remove from library** to clear it, or move the file back and it goes back to normal. **Rescan folders**
-  (the round arrow beside the filters) picks up clips you added by hand.
+  Remove it from the Library, or move the file back and it goes back to normal. **Rescan folders** (the round
+  arrow beside the filters) picks up clips you added by hand.
 
 ### Tagging several clips at once
 
@@ -285,12 +316,18 @@ To change those too, right-click the selection and choose **Tags…**. A dash ma
 - To send the separate tracks too, for example to someone who edits your videos, right-click the clip and choose
   **Copy with all sound tracks**.
 - If a site limits how big a file can be, right-click the clip and choose **Make a smaller copy**: under 10, 25,
-  50, 100, 250 or 500 MB. ClipForge lowers the picture size and frame rate only as far as it has to. Progress shows at the bottom of
+  50, 100, 250 or 500 MB, or **Other size…** to type your own. ClipForge lowers the picture size and frame rate only as far as it has to. Progress shows at the bottom of
   the Library, and when it's done you can copy the file from there. The copy is saved in the `Exports` folder and in
   your Library, and your original isn't changed.
 
 A clip can be too long for the size you picked. ClipForge then tells you the longest length that fits, so you can trim
 it in the Editor first or pick a bigger size. Nothing is uploaded. You decide where the file goes.
+
+**Make a GIF** in the same menu makes an animated GIF, from 360p at 10 fps to 720p at 20 fps. GIFs have no sound,
+and a clip longer than 20 seconds gives its last 20. It goes to the `Exports` folder and your Library.
+
+To share without opening ClipForge, give **Copy last clip to share** a shortcut under **Settings > Shortcuts >
+Advanced**. Pressing it puts your newest clip on the clipboard, ready to paste.
 
 ## Transcription (optional)
 
@@ -362,6 +399,16 @@ clips to stay within these limits**. Even then:
 
 **Preview what cleanup would delete** shows the list before anything is removed. With automatic cleanup off,
 ClipForge only warns you when you go over a limit.
+
+To keep old clips instead, choose a folder under **Move old clips to**, for example on a second drive. Cleanup then
+moves clips there instead of deleting them, in the same game and date folders. Moved clips stay in your Library with
+their tags and notes, and they no longer count toward the limits. If that folder can't be reached, for example
+because the drive is unplugged, cleanup waits and touches nothing. **Don't move** goes back to deleting.
+
+Clips, screenshots and clips made from bookmarks each have their own name pattern, with a preview of the name you'll
+get. `{game}`, `{date}` and `{time}` are filled in, `{length}` is how long the clip is ("30s"), and `{kind}` is
+"bookmark", or "highlight" for a loud moment ClipForge found. Anything else stays as you type it. A pattern ClipForge
+can't use is pointed out, and the usual names are used until you fix it.
 
 <!-- group: Editing -->
 
@@ -775,7 +822,9 @@ borderless fullscreen games. Windows doesn't allow it over exclusive fullscreen,
 there. If you play in exclusive fullscreen, turn on **Play a sound when a clip saves or the mic is muted** in
 **Settings > General**.
 
-Under **Settings > Overlay** you can change its size and corner, and choose what it shows. With the status
+Under **Settings > Overlay** you can choose what it shows and how it looks. Pick a corner, or drag the overlay to
+any spot on the small picture of your screen. The sliders set its size and how solid its background is, and you can
+pick its background and text colors. The picture uses the same colors and placement as the real overlay. With the status
 turned off, the overlay stays hidden until there's a message or a problem.
 
 <!-- group: ClipForge itself -->
@@ -937,5 +986,3 @@ screenshots, voice and logs stay on your PC. It goes online for two things:
   any website, but ClipForge doesn't send anything about you, your PC or your version. Turn it off under
   **Settings > Updates**.
 - It downloads a transcription model when you choose one.
-
-The **Credits** page lists the people and projects ClipForge is built on. Its **Website** buttons open your browser.

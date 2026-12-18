@@ -53,17 +53,19 @@ internal static class StorageGuard
                     Warn(actions, warning);
                 return;
             }
+            var moves = settings.ArchiveRoot.Length > 0;
             if (!settings.AutoCleanupEnabled)
             {
-                Warn(actions, $"Storage is over your limits. Automatic cleanup is off, so nothing was deleted. {plan.Deletions.Count} old {(plan.Deletions.Count == 1 ? "clip" : "clips")} could be removed.");
+                Warn(actions, $"Storage is over your limits. Automatic cleanup is off, so nothing was {(moves ? "moved" : "deleted")}. {plan.Deletions.Count} old {(plan.Deletions.Count == 1 ? "clip" : "clips")} could be {(moves ? "moved" : "removed")}.");
                 return;
             }
 
-            var removed = await Task.Run(() => services.Library.CleanUp(plan, root));
+            var removed = await Task.Run(() => services.Library.CleanUp(plan, root, settings.ArchiveRoot));
             if (removed > 0)
             {
                 services.NotifyLibraryChanged();
-                Warn(actions, $"Storage cleanup removed {removed} old {(removed == 1 ? "clip" : "clips")}. See Diagnostics for the list.{(plan.Warning is null ? "" : " " + plan.Warning)}");
+                var done = moves ? $"moved {removed} old {(removed == 1 ? "clip" : "clips")} to {settings.ArchiveRoot}" : $"removed {removed} old {(removed == 1 ? "clip" : "clips")}";
+                Warn(actions, $"Storage cleanup {done}. See Diagnostics for the list.{(plan.Warning is null ? "" : " " + plan.Warning)}");
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)

@@ -198,5 +198,7 @@ public static class EngineCommands
         ["deviceId"] = device.DeviceId,
         ["volume"] = device.Volume,
         ["muted"] = device.Muted,
+        ["noiseSuppression"] = device.NoiseSuppression,
+        ["noiseGate"] = device.NoiseGate,
     };
 }

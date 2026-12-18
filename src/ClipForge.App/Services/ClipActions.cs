@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -92,7 +93,7 @@ public sealed class ClipActions(AppServices services)
         {
             var outcome = await services.Replay.SaveAsync(clipSeconds, dump => new SaveRequest(
                 dump, clipSeconds, game, savedAt, services.LibraryRoot, settings.Storage.FolderPattern,
-                TrackTitles: titles));
+                TrackTitles: titles, NamePattern: settings.Storage.ClipNamePattern));
             services.NotifyLibraryChanged();
             var seconds = (int)Math.Round(outcome.Clip.DurationSeconds);
             var message = outcome.IsShorterThanRequested
@@ -146,6 +147,35 @@ public sealed class ClipActions(AppServices services)
         }
     }
 
+    /// <summary>
+    /// The newest clip on the clipboard, with one mixed sound track, as the Library's Copy file does. For pasting into
+    /// a chat right after saving, without opening ClipForge.
+    /// </summary>
+    public async Task ShareLastClipAsync()
+    {
+        var newest = services.Clips.All()
+            .Where(c => c.Kind == ClipKind.Clip && c.Status == ClipStatus.Ready && File.Exists(c.FilePath))
+            .MaxBy(c => c.CreatedUtc);
+        if (newest is null)
+        {
+            Report("There's no clip to copy yet. Save one first.", ToastKind.Warning);
+            return;
+        }
+        try
+        {
+            var file = await services.ShareCopies.GetAsync(newest.FilePath, newest.AudioTracks);
+            // Back on the UI thread here, which the clipboard needs.
+            if (ClipboardFiles.Copy([file]) > 0)
+                Report("Last clip copied. Paste it wherever you want to share it.", ToastKind.Success);
+            else
+                Report("Couldn't copy the clip. Another app is using the clipboard, so try again in a moment.", ToastKind.Warning);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            Report("Couldn't get the clip ready to share. " + services.Describe(ex), ToastKind.Error);
+        }
+    }
+
     public async Task ToggleReplayAsync()
     {
         var turnOn = !services.Engine.ReplayActive;
@@ -170,7 +200,7 @@ public sealed class ClipActions(AppServices services)
         {
             var directory = ClipPathBuilder.BuildDirectory(Path.Combine(services.LibraryRoot, "Screenshots"), "{game}", game, now);
             Directory.CreateDirectory(directory);
-            var path = ClipPathBuilder.MakeUnique(Path.Combine(directory, ClipPathBuilder.BuildFileName(game, now, extension)));
+            var path = ClipPathBuilder.MakeUnique(Path.Combine(directory, ClipPathBuilder.BuildFileName(game, now, extension, pattern: settings.Storage.ScreenshotNamePattern)));
             await services.Engine.SendAsync("screenshot", new JsonObject
             {
                 ["path"] = path,
@@ -287,6 +317,13 @@ public sealed class ClipActions(AppServices services)
         {
             Report($"Bookmark not saved. {services.Describe(ex)}", ToastKind.Error);
         }
+    }
+
+    /// <summary>The graphics driver reset and capture is starting again by itself.</summary>
+    public void ReportGpuReset()
+    {
+        Report("Your graphics driver reset, so capture is restarting. Footage from before the reset is gone.", ToastKind.Warning);
+        PlaySound(SoundEvent.SaveFailed);
     }
 
     /// <summary>

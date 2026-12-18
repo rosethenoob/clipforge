@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:ClipForge.App.Views"
              xmlns:ui="clr-namespace:ClipForge.App.Themes"
+             xmlns:vm="clr-namespace:ClipForge.App.ViewModels"
              xmlns:media="clr-namespace:ClipForge.Core.Media;assembly=ClipForge.Core">
     <UserControl.Resources>
         <ContextMenu x:Key="ItemMenu">
@@ -25,7 +26,21 @@
             <MenuItem Header="Copy with all sound tracks" Command="{Binding PlacementTarget.Tag.CopyOriginalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       ToolTip="The original file, with game, mic and app sound on separate tracks" />
             <MenuItem Header="Copy file path" Command="{Binding PlacementTarget.Tag.CopyPathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-            <MenuItem Header="Make a smaller copy" ItemsSource="{x:Static media:SizeTarget.Limits}" ItemStringFormat="Under {0} MB" Click="OnSmallerCopyClick">
+            <MenuItem Header="Make a smaller copy" ItemsSource="{x:Static vm:SizeChoice.All}" DisplayMemberPath="Label" Click="OnSmallerCopyClick">
+                <MenuItem.Style>
+                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding PlacementTarget.DataContext.IsVideo, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="False">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding PlacementTarget.Tag.CanMakeCopy, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="False">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </MenuItem.Style>
+            </MenuItem>
+            <MenuItem Header="Make a GIF" ItemsSource="{x:Static media:GifSize.All}" DisplayMemberPath="Label" Click="OnGifClick" ToolTip="No sound. Clips longer than 20 seconds give their last 20.">
                 <MenuItem.Style>
                     <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
                         <Style.Triggers>
@@ -40,8 +55,9 @@
                 </MenuItem.Style>
             </MenuItem>
             <Separator />
-            <MenuItem Header="Remove from library (file is missing)" Command="{Binding PlacementTarget.Tag.RemoveMissingCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Remove from Library…" ToolTip="Takes it out of the Library. The file stays on your drive." Command="{Binding PlacementTarget.Tag.RemoveFromLibraryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
             <MenuItem Header="Delete…" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+            <MenuItem Header="Delete permanently…" ToolTip="Skips the Recycle Bin. You can't get it back." Command="{Binding PlacementTarget.Tag.DeletePermanentlyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
         </ContextMenu>
         <!-- Grid card -->
         <DataTemplate x:Key="CardTemplate">
@@ -261,7 +277,24 @@
                     </StackPanel>
                     <StackPanel Margin="16" Visibility="{Binding HasSeveral, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
                         <!-- Plays here; Open with... is still there for another app. -->
-                        <views:ClipPlayer x:Name="Player" VideoHeight="196" />
+                        <views:ClipPlayer x:Name="Player" VideoHeight="196" Marks="{Binding TrimMarks}" />
+                        <!-- Quick Trim: the player picks the moments, the copy is cut losslessly. -->
+                        <Border Style="{StaticResource Card}" Padding="12" Margin="0,10,0,0" Visibility="{Binding IsTrimming, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding TrimText}" FontWeight="SemiBold" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Start here" Click="OnTrimStartClick" Margin="0,0,6,6" ToolTip="The trimmed copy starts at the player's position" />
+                                    <Button Content="End here" Click="OnTrimEndClick" Margin="0,0,6,6" ToolTip="The trimmed copy ends at the player's position" />
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" Text="Nothing is re-encoded, so the quality stays the same. The copy can start a little before Start: up to a second for clips ClipForge saved." />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Save trimmed copy" Style="{StaticResource PrimaryButton}" Command="{Binding SaveTrimCommand}" IsEnabled="{Binding CanSaveTrim}" Margin="0,0,6,0" />
+                                    <Button Content="Cancel" Command="{Binding CancelTrimCommand}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding TrimMessage}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"
+                                   Visibility="{Binding TrimMessage, Converter={StaticResource VisibleWhen}}" />
                         <TextBlock Text="{Binding Selected.Game}" FontSize="17" FontWeight="SemiBold" Margin="0,14,0,2" TextWrapping="Wrap" />
                         <TextBlock Style="{StaticResource Muted}" Text="{Binding Selected.When}" />
                         <TextBlock Style="{StaticResource Muted}">
@@ -278,6 +311,9 @@
                                     Command="{Binding DeleteCommand}" ToolTip="Delete (moves it to the Recycle Bin)" AutomationProperties.Name="Delete" />
                             <WrapPanel>
                                 <Button Content="Edit" ui:Ui.Glyph="&#xE8C6;" Style="{StaticResource PrimaryButton}" Command="{Binding EditCommand}" Margin="0,0,6,6"
+                                        Visibility="{Binding Selected.IsVideo, Converter={StaticResource VisibleWhen}}" />
+                                <Button Content="Trim" ui:Ui.Glyph="&#xE78A;" Command="{Binding StartTrimCommand}" Margin="0,0,6,6"
+                                        ToolTip="Cut the start and end off without opening the editor. Saves a copy."
                                         Visibility="{Binding Selected.IsVideo, Converter={StaticResource VisibleWhen}}" />
                                 <Button Content="Mark up" ui:Ui.Glyph="&#xE70F;" Style="{StaticResource PrimaryButton}" Command="{Binding AnnotateCommand}" Margin="0,0,6,6"
                                         Visibility="{Binding Selected.IsVideo, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}"

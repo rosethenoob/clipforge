@@ -72,6 +72,8 @@ public sealed class AppServices : IAsyncDisposable
     public TranscriptionService Transcription { get; }
     /// <summary>New versions of ClipForge.</summary>
     public UpdateService Updates { get; }
+    /// <summary>Windows' default speakers or mic changed, or a sound device came or went.</summary>
+    public AudioDeviceWatcher AudioDevices { get; } = new();
     /// <summary>Copies that fit under an upload limit.</summary>
     public ShareService Share { get; }
     public string EnginePath { get; }
@@ -82,11 +84,15 @@ public sealed class AppServices : IAsyncDisposable
     public ClipSavePipeline? Pipeline { get; }
     public ReplaySaveCoordinator? Replay { get; }
     public HotkeyManager Hotkeys { get; }
+    /// <summary>The controller save shortcut, and what's held right now for recording one in Settings.</summary>
+    public ControllerShortcuts Controller { get; }
     public FeedbackSounds Sounds { get; } = new();
     /// <summary>Points the game sound track at the running game (Process mode).</summary>
     public GameAudioTracker GameAudio { get; }
     /// <summary>Watches for an enabled game or mic source that stays silent.</summary>
     public SilenceMonitor Silence { get; } = new();
+    /// <summary>Set by the app at startup (it needs the UI thread); null in tests.</summary>
+    public CaptureWatcher? CaptureWatcher { get; set; }
     public IReadOnlyList<HotkeyRegistrationProblem> HotkeyProblems { get; private set; } = [];
 
     /// <summary>Raised on the UI thread after settings were saved and applied.</summary>
@@ -140,6 +146,7 @@ public sealed class AppServices : IAsyncDisposable
         });
         EnginePath = LocateEngine();
         Engine = new EngineSupervisor(EnginePath, Paths.DataRoot, Paths.ReplayCacheDirectory);
+        Controller = new ControllerShortcuts(Engine);
         OverlayPresets = new InputOverlayPresets(LocateBundled(@"plugins\input-overlay\presets"), Paths.InputOverlayPresetDirectory);
         OverlayPresetsLoaded = Task.Run(OverlayPresets.Refresh);
         _ = ApplyInputOverlaysAsync();
@@ -207,6 +214,7 @@ public sealed class AppServices : IAsyncDisposable
     {
         _hotkeysSuspended = true;
         Hotkeys.Apply(new Dictionary<HotkeyAction, string>());
+        Controller.Apply("");
     }
 
     public void ResumeHotkeys()
@@ -231,7 +239,9 @@ public sealed class AppServices : IAsyncDisposable
             [HotkeyAction.ToggleRecording] = keys.ToggleRecording,
             [HotkeyAction.ToggleOverlay] = keys.ToggleOverlay,
             [HotkeyAction.ToggleMic] = keys.ToggleMic,
+            [HotkeyAction.ShareLastClip] = keys.ShareLastClip,
         });
+        Controller.Apply(keys.ControllerSave);
     }
 
     /// <summary>
@@ -501,7 +511,9 @@ public sealed class AppServices : IAsyncDisposable
         await Updates.ShutDownAsync();
         await Share.ShutDownAsync();
         Hotkeys.Dispose();
+        Controller.Dispose();
         GameAudio.Dispose();
+        AudioDevices.Dispose();
         Replay?.Dispose();
         await Engine.DisposeAsync();
     }

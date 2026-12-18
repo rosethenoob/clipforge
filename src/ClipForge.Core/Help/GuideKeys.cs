@@ -46,7 +46,7 @@ public static partial class GuideKeys
     private static readonly Func<HotkeySettings, string>[] Actions =
     [
         h => h.SaveReplay, h => h.ToggleReplay, h => h.ExtendReplay, h => h.Screenshot, h => h.Bookmark,
-        h => h.ToggleRecording, h => h.ToggleOverlay, h => h.ToggleMic,
+        h => h.ToggleRecording, h => h.ToggleOverlay, h => h.ToggleMic, h => h.ShareLastClip,
     ];
 
     [GeneratedRegex(@"^([A-Z0-9]|F([1-9]|1[0-9]|2[0-4]))$")]

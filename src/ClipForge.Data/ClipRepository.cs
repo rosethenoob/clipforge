@@ -44,7 +44,37 @@ public sealed class ClipRepository(Database database) : ClipForge.Core.Library.I
             command.ExecuteNonQuery();
         }
         ReplaceTags(connection, transaction, clip.Id, clip.Tags);
+        using (var include = connection.CreateCommand())
+        {
+            // Listed again, so it's no longer one the user removed.
+            include.Transaction = transaction;
+            include.CommandText = "DELETE FROM removed_files WHERE file_path = $path";
+            include.Parameters.AddWithValue("$path", Path.GetFullPath(clip.FilePath));
+            include.ExecuteNonQuery();
+        }
         transaction.Commit();
+    }
+
+    public void Exclude(string filePath)
+    {
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT OR REPLACE INTO removed_files (file_path, removed_utc) VALUES ($path, $now)";
+        command.Parameters.AddWithValue("$path", Path.GetFullPath(filePath));
+        command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        command.ExecuteNonQuery();
+    }
+
+    public IReadOnlySet<string> ExcludedPaths()
+    {
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT file_path FROM removed_files";
+        using var reader = command.ExecuteReader();
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+            paths.Add(reader.GetString(0));
+        return paths;
     }
 
     public ClipRecord? Get(string id)

@@ -45,10 +45,13 @@ add_executable(clipforge-engine
   src/plugins/input_overlay/input_state.cpp src/plugins/input_overlay/input_state.hpp
   src/plugins/input_overlay/raw_input.cpp src/plugins/input_overlay/raw_input.hpp
   src/plugins/input_overlay/gamepad_input.cpp src/plugins/input_overlay/gamepad_input.hpp
+  src/plugins/input_overlay/controller_shortcut.cpp src/plugins/input_overlay/controller_shortcut.hpp
   src/plugins/input_overlay/native_pads.cpp src/plugins/input_overlay/native_pads.hpp
   src/plugins/input_overlay/overlay_elements.cpp src/plugins/input_overlay/overlay_elements.hpp
   src/plugins/input_overlay/overlay_source.cpp src/plugins/input_overlay/overlay_source.hpp
   src/plugins/other_audio/other_audio_source.cpp src/plugins/other_audio/other_audio_source.hpp
+  src/plugins/process_loopback/process_loopback.cpp src/plugins/process_loopback/process_loopback.hpp
+  src/plugins/app_audio/app_audio_source.cpp src/plugins/app_audio/app_audio_source.hpp
   src/utf8.hpp
   src/clipforge-engine.manifest
 )

@@ -50,6 +50,14 @@ public:
 	bool videoReady() const { return videoReady_; }
 	bool started() const { return started_; }
 
+	// Non-zero (a DXGI HRESULT such as 0x887A0005) once the Direct3D device is
+	// gone: a driver reset (TDR), a driver update, or a GPU that dropped off
+	// the bus. libobs-d3d11 only rebuilds a lost device inside device_present,
+	// which needs a swap chain; this engine has none, so the device stays dead
+	// and every capture init and texture fails from then on. The only way back
+	// is a fresh libobs, i.e. a new engine process. Takes the graphics lock.
+	long deviceRemovedReason() const;
+
 	void shutdown();
 
 private:

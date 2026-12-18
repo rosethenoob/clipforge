@@ -196,6 +196,40 @@ public class ClipPathBuilderTests
         Assert.Equal("Valorant 2026-12-10 21-04-33.mp4", name);
     }
 
+    [Theory]
+    [InlineData("{date}_{game}_{length}", 30.4, null, "2026-12-10_Valorant_30s.mp4")]
+    [InlineData("{game} - {length}", null, null, "Valorant.mp4")] // no length known: no dangling dash
+    [InlineData("clutch {time}", null, "bookmark", "clutch 21-04-33.mp4")] // the pattern decides; no {kind}, no kind
+    [InlineData("{kind} - {game}", 25.0, "highlight", "highlight - Valorant.mp4")]
+    [InlineData("{kind} {game}", null, null, "Valorant.mp4")] // a clip has no kind
+    [InlineData("{oops}", null, "bookmark", "Valorant 2026-12-10 21-04-33 bookmark.mp4")] // the usual bookmark name
+    [InlineData("{length}", null, null, "Valorant 2026-12-10 21-04-33.mp4")] // nothing left: the usual name
+    [InlineData("{oops} {game}", null, null, "Valorant 2026-12-10 21-04-33.mp4")] // can't be used: the usual name
+    [InlineData("best: {game}?", null, null, "best_ Valorant_.mp4")]
+    public void BuildFileName_FollowsThePattern(string pattern, double? length, string? suffix, string expected)
+    {
+        var name = ClipPathBuilder.BuildFileName("Valorant", new DateTime(2026, 12, 10, 21, 4, 33), "mp4", suffix, pattern, length);
+        Assert.Equal(expected, name);
+    }
+
+    [Fact]
+    public void BuildFileName_WithALongGameName_KeepsTheTime()
+    {
+        var name = ClipPathBuilder.BuildFileName(new string('x', 120), new DateTime(2026, 12, 10, 21, 4, 33), "mp4");
+        Assert.EndsWith(" 2026-12-10 21-04-33.mp4", name);
+    }
+
+    [Theory]
+    [InlineData("{game} {date} {time}", true)]
+    [InlineData("{game} {length}", true)]
+    [InlineData("{Game}", false)]
+    [InlineData("{game}\\{date}", false)]
+    [InlineData("  ", false)]
+    public void CheckFileNamePattern_AcceptsOnlyKnownTokens(string pattern, bool fine)
+    {
+        Assert.Equal(fine, ClipPathBuilder.CheckFileNamePattern(pattern) is null);
+    }
+
     [Fact]
     public void MakeUnique_NeverReturnsAnExistingPath()
     {

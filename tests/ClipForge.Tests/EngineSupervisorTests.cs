@@ -241,6 +241,22 @@ public class EngineSupervisorTests
         Assert.Equal(1, rig.Count("setMuted")); // the press; nothing to put right afterwards
     }
 
+    [Fact]
+    public async Task Configure_CarriesTheMicCleanUpChoices()
+    {
+        await using var rig = await Rig.StartAsync();
+
+        await rig.Engine.ApplySettingsAsync(Defaults with
+        {
+            Audio = Defaults.Audio with { Microphone = Defaults.Audio.Microphone with { NoiseSuppression = true, NoiseGate = true } },
+        });
+
+        var microphone = rig.Last("configure")["audio"]!["microphone"]!;
+        Assert.True(microphone["noiseSuppression"]!.GetValue<bool>());
+        Assert.True(microphone["noiseGate"]!.GetValue<bool>());
+        Assert.Equal(0, rig.Count("stopReplay")); // changing them doesn't restart replay
+    }
+
     // ---- Session recordings ---------------------------------------------------
 
     private static readonly TimeSpan StopLimit = TimeSpan.FromSeconds(10);
@@ -373,6 +389,62 @@ public class EngineSupervisorTests
         await rig.Engine.SendAsync("freeze");
 
         await Rig.UntilAsync(() => rig.Engine is { RestartCount: 1, State: EngineState.Ready, ReplayActive: true }, "the engine is back");
+    }
+
+    private static JsonObject GpuLost => new() { ["event"] = "gpuLost", ["reason"] = "0x887A0005" };
+
+    [Fact]
+    public async Task GpuLost_StopsTheEngineAndStartsAFreshOneWithReplay()
+    {
+        await using var rig = await Rig.StartAsync();
+        var resets = 0;
+        rig.Engine.GpuReset += () => Interlocked.Increment(ref resets);
+
+        await rig.EmitAsync(GpuLost);
+
+        await Rig.UntilAsync(() => rig.Engine is { RestartCount: 1, State: EngineState.Ready, ReplayActive: true }, "a fresh engine");
+        Assert.Equal(2, rig.Count("init"));
+        Assert.Equal(1, rig.Count("shutdown")); // stopped properly, so a session recording gets its end written
+        await Rig.UntilAsync(() => Volatile.Read(ref resets) == 1, "the user is told");
+    }
+
+    [Fact]
+    public async Task GpuLost_ReportedTwiceByOneEngine_RestartsOnce()
+    {
+        // A long delay, so the second report can only reach the engine that lost its GPU.
+        await using var rig = await Rig.StartAsync(new EngineTimings { RestartDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)] });
+        var resets = 0;
+        rig.Engine.GpuReset += () => Interlocked.Increment(ref resets);
+
+        await rig.EmitAsync(GpuLost);
+        try
+        {
+            await rig.EmitAsync(GpuLost);
+        }
+        catch (EngineCommandException)
+        {
+            // already being stopped
+        }
+        await Rig.UntilAsync(() => rig.Engine is { RestartCount: 1, State: EngineState.Ready }, "a fresh engine");
+        await Task.Delay(300);
+
+        Assert.Equal(2, rig.Count("init")); // one event, one restart
+        Assert.Equal(1, Volatile.Read(ref resets));
+    }
+
+    [FfmpegFact]
+    public async Task SaveAsync_WhenTheGpuIsLost_FailsRightAway()
+    {
+        await using var rig = await Rig.StartAsync(new EngineTimings { RestartDelays = [TimeSpan.FromSeconds(5)] });
+        var (saves, _) = NewCoordinator(rig);
+        using var __ = saves;
+        var save = saves.SaveAsync(3, _ => throw new InvalidOperationException("No dump, so nothing to build."));
+        await Rig.UntilAsync(() => File.Exists(Path.Combine(rig.Folder, "last-save-id.txt")), "the save is sent");
+
+        await rig.EmitAsync(GpuLost);
+
+        var error = await Assert.ThrowsAsync<EngineCommandException>(() => save.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Contains("stopped", error.Message);
     }
 
     [Fact]

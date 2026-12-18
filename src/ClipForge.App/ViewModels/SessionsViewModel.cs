@@ -35,7 +35,8 @@ public sealed record SessionItem(SessionRecord Session, int BookmarkCount)
 public sealed record LoudnessChoice(int Db, string Label);
 
 /// <summary>A saved bookmark, or a loud-moment suggestion shaped like one (not saved until kept).</summary>
-public sealed record BookmarkItem(BookmarkRecord Bookmark, bool IsSuggestion = false, string Detail = "")
+/// <param name="Moment">For a suggestion, the loud moment it came from (shown on the session's timeline).</param>
+public sealed record BookmarkItem(BookmarkRecord Bookmark, bool IsSuggestion = false, string Detail = "", LoudMoment? Moment = null)
 {
     public string Time => Formatting.Duration(Math.Max(1, Bookmark.OffsetSeconds));
     public string Label => string.IsNullOrWhiteSpace(Bookmark.Label) ? "Bookmark" : Bookmark.Label;
@@ -50,7 +51,8 @@ public sealed record BookmarkItem(BookmarkRecord Bookmark, bool IsSuggestion = f
             Note: ""),
         IsSuggestion: true,
         Detail: string.Create(CultureInfo.CurrentCulture,
-            $"{moment.LouderByDb:0} dB louder than usual, for {Lasting(moment.LengthSeconds)}"));
+            $"{moment.LouderByDb:0} dB louder than usual, for {Lasting(moment.LengthSeconds)}"),
+        Moment: moment);
 
     private static string Lasting(double seconds) => Math.Round(Math.Max(1, seconds)) switch
     {
@@ -146,6 +148,12 @@ public sealed partial class SessionsViewModel : ObservableObject
         _services = services;
         _actions = actions;
         Bookmarks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PreviewMarks));
+        Bookmarks.CollectionChanged += (_, _) =>
+        {
+            UpdateTimeline();
+            OnPropertyChanged(nameof(CanMakeReel));
+        };
+        Suggestions.CollectionChanged += (_, _) => UpdateTimeline();
         services.LibraryChanged += () => Formatting.OnUi(Refresh);
         actions.RecordingStarted += () => Formatting.OnUi(Refresh);
         actions.RecordingEnded += id => Formatting.OnUi(() => ShowFinished(id));
@@ -156,6 +164,7 @@ public sealed partial class SessionsViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(RecordingHotkeyText));
             OnPropertyChanged(nameof(MakeClipHint));
+            OnPropertyChanged(nameof(ReelHint));
         };
         CanRecord = services.Engine.State == Core.Engine.EngineState.Ready;
         Refresh();
@@ -208,6 +217,7 @@ public sealed partial class SessionsViewModel : ObservableObject
         var value = Selected;
         Bookmarks.Clear();
         OnPropertyChanged(nameof(CanFindLoudMoments));
+        OnPropertyChanged(nameof(CanMakeReel));
         // Refresh rebuilds the items, so the "same" session arrives as a new object; only a
         // different session resets the preview and the last message ("Clip saved…").
         var otherSession = _shownId != value?.Session.Id;
@@ -217,6 +227,7 @@ public sealed partial class SessionsViewModel : ObservableObject
             StopPreview();
             Message = "";
         }
+        FindSessionClips(value);
         if (value is not null)
         {
             foreach (var bookmark in _services.Sessions.Bookmarks(value.Session.Id))
@@ -524,7 +535,7 @@ public sealed partial class SessionsViewModel : ObservableObject
             var (start, end) = await ClipWindowAsync(_services.Media, bookmark, session.FilePath);
             var savedAt = bookmark.Bookmark.WallClockUtc.ToLocalTime();
             var directory = ClipPathBuilder.BuildDirectory(_services.LibraryRoot, _services.Settings.Storage.FolderPattern, session.Game, savedAt);
-            var destination = ClipPathBuilder.MakeUnique(Path.Combine(directory, ClipPathBuilder.BuildFileName(session.Game, savedAt, ".mp4", bookmark.IsSuggestion ? "highlight" : "bookmark")));
+            var destination = ClipPathBuilder.MakeUnique(Path.Combine(directory, ClipPathBuilder.BuildFileName(session.Game, savedAt, ".mp4", bookmark.IsSuggestion ? "highlight" : "bookmark", _services.Settings.Storage.BookmarkNamePattern, end - start)));
             var clipInfo = await _services.Media.CutLosslessAsync(session.FilePath, destination, start, end - start);
             await _services.Library.AddAsync(new FinishedFile(destination, ClipKind.Clip) { Info = clipInfo, Game = session.Game, SessionId = session.Id });
             _services.NotifyLibraryChanged();

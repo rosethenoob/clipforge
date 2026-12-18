@@ -90,6 +90,9 @@ public partial class ClipPlayer : UserControl
 
     public double VideoHeight { get => (double)GetValue(VideoHeightProperty); set => SetValue(VideoHeightProperty, value); }
 
+    /// <summary>Where playback is, in seconds.</summary>
+    public double CurrentSeconds => Media.Position.TotalSeconds;
+
     public ClipPlayer()
     {
         InitializeComponent();

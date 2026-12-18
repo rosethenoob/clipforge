@@ -408,9 +408,9 @@ public sealed partial class SetupViewModel : ObservableObject
             _ => "the screen",
         };
         TestSummary = $"Saved {clip.DurationSeconds:0.#} seconds of {what} at {clip.Width} × {clip.Height}, {clip.Fps:0} fps.";
-        TestSound = !GameSound ? "Game sound is off."
-            : _peakGameDb >= SilenceMonitor.ThresholdDb ? "Game sound: heard it."
-            : "Game sound: nothing was playing. That's fine if your PC was quiet; otherwise check Settings > Audio.";
+        TestSound = !GameSound ? "Output device is off."
+            : _peakGameDb >= SilenceMonitor.ThresholdDb ? "Output device: heard it."
+            : "Output device: nothing was playing. That's fine if your PC was quiet; otherwise check Settings > Audio.";
         TestMic = !MicEnabled ? "Microphone is off."
             : _services.Engine.MicMuted ? "Microphone is muted. Press the mute shortcut or the Mic button on Home to unmute."
             : _peakMicDb >= SilenceMonitor.ThresholdDb ? "Microphone: heard you."

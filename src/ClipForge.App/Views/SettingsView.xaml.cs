@@ -28,6 +28,7 @@ public partial class SettingsView : UserControl
     {
         InitializeComponent();
         BuildSections();
+        HookOverlayPreview();
         Loaded += (_, _) =>
         {
             if (s_restoreOffset is { } offset)
@@ -102,9 +103,11 @@ public partial class SettingsView : UserControl
             Dialogs.Tell("Cleanup preview", "Couldn't check your clips right now. Try again in a moment.\n\n" + ex.Message);
             return;
         }
+        var archive = services.Settings.Storage.ArchiveRoot;
+        var verb = archive.Length > 0 ? "move" : "delete";
         var text = plan.Deletions.Count == 0
-            ? "With the saved settings, cleanup wouldn't delete anything right now."
-            : $"With the saved settings, cleanup would delete {plan.Deletions.Count} {(plan.Deletions.Count == 1 ? "clip" : "clips")}:\n\n" +
+            ? $"With the saved settings, cleanup wouldn't {verb} anything right now."
+            : $"With the saved settings, cleanup would {verb} {plan.Deletions.Count} {(plan.Deletions.Count == 1 ? "clip" : "clips")}{(archive.Length > 0 ? " to " + archive : "")}:\n\n" +
               string.Join("\n", plan.Deletions.Take(15).Select(d => $"• {System.IO.Path.GetFileName(d.Candidate.Path)}  ({d.Reason})")) +
               (plan.Deletions.Count > 15 ? $"\n…and {plan.Deletions.Count - 15} more" : "");
         if (plan.Warning is not null)

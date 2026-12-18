@@ -13,7 +13,9 @@ public sealed record SaveRequest(
     string FolderPattern,
     string? SessionId = null,
     // Names of the recording's sound tracks, so the editor can tell game from mic. The recording itself can't carry them.
-    IReadOnlyList<string>? TrackTitles = null);
+    IReadOnlyList<string>? TrackTitles = null,
+    // Storage.ClipNamePattern; null gives the usual names.
+    string? NamePattern = null);
 
 public sealed record SaveOutcome(ClipRecord Clip, bool IsShorterThanRequested);
 
@@ -48,7 +50,7 @@ public sealed class ClipSavePipeline(MediaTools media, IClipIndex index, ClipLib
 
         var directory = ClipPathBuilder.BuildDirectory(request.LibraryRoot, request.FolderPattern, request.Game, request.SavedAtLocal);
         var destination = ClipPathBuilder.MakeUnique(
-            Path.Combine(directory, ClipPathBuilder.BuildFileName(request.Game, request.SavedAtLocal, ClipExtension)));
+            Path.Combine(directory, ClipPathBuilder.BuildFileName(request.Game, request.SavedAtLocal, ClipExtension, pattern: request.NamePattern, lengthSeconds: length)));
 
         var clip = new ClipRecord
         {

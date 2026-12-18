@@ -30,6 +30,7 @@ constexpr size_t kPadAxisCount = 6;     // SDL_GamepadAxis
 struct GamepadState {
 	bool connected = false;
 	int playerIndex = 0; // 0 = player 1
+	bool playStation = false; // for naming buttons Cross, L1 and so on (SDL reader only)
 	std::array<bool, kPadButtonCount> buttons{};
 	std::array<float, kPadAxisCount> axes{}; // sticks -1..1, triggers 0..1
 };
@@ -75,6 +76,8 @@ public:
 	// Starts or stops the reading threads. Command thread only.
 	void configure(bool keyboardOrMouse, const PadModes &pads, bool readOutsideGames);
 	void stop() { configure(false, {}, false); }
+	// The controller shortcut needs the SDL reader whether or not an overlay does. Command thread only.
+	void wantShortcutPads(bool wanted);
 
 	// The executable being recorded ("game.exe"), or "" when there is none.
 	void setGame(const std::string &executable);
@@ -110,6 +113,10 @@ private:
 
 	std::unique_ptr<RawInput> raw_;
 	std::array<std::unique_ptr<PadReader>, kPadModeCount> pads_; // by PadMode
+	// What the overlays last asked for, so the shortcut can be added to it and taken away again.
+	bool overlayKeys_ = false;
+	PadModes overlayPads_{};
+	bool shortcutPads_ = false;
 };
 
 } // namespace clipforge::input_overlay

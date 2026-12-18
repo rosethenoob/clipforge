@@ -58,10 +58,13 @@ private:
 	void cmdSetPreviewOverlays(long long requestId, obs_data_t *args);
 	void cmdSetInputOverlays(long long requestId, obs_data_t *args);
 	void cmdListGamepads(long long requestId, obs_data_t *args);
+	void cmdControllerShortcut(long long requestId, obs_data_t *args);
+	void cmdSimulateGpuLoss(long long requestId, obs_data_t *args);
 
 	bool requireStarted(long long requestId);
 	OBSData collectStats() const;
 	void statsLoop();
+	void checkGraphicsDevice();
 
 	std::filesystem::path runtimeRoot_;
 	std::filesystem::path dataDir_;
@@ -77,6 +80,8 @@ private:
 	std::atomic<bool> statsRunning_{false};
 	std::thread statsThread_;
 	os_cpu_usage_info_t *cpuInfo_ = nullptr;
+	std::atomic<bool> simulatedGpuLoss_{false};
+	bool gpuLostReported_ = false; // stats thread only; the event is sent once per engine
 	bool shutDown_ = false;
 };
 

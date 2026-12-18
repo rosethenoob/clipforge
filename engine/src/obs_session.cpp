@@ -1,20 +1,102 @@
 #include "obs_session.hpp"
 
 #include "plugins/input_overlay/overlay_source.hpp"
+#include "plugins/app_audio/app_audio_source.hpp"
 #include "plugins/other_audio/other_audio_source.hpp"
 #include "utf8.hpp"
 
 #include <util/base.h>
 #include <util/platform.h>
 
+#include <d3d11.h>
+
 #include <chrono>
+#include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
 #include <ctime>
+#include <deque>
 #include <mutex>
 #include <share.h>
+#include <thread>
+#include <utility>
 
 namespace clipforge {
+
+// OBS plugins hand some work to "the UI thread" with obs_queue_task(OBS_TASK_UI).
+// OBS Studio runs those on its Qt thread; libobs only logs "UI task could not be
+// queued" when nobody registered a handler, and the work is dropped. win-wasapi
+// uses it to move audio monitoring to a new default output device. This engine
+// has no UI, so one worker thread stands in for it, in queue order like Qt.
+namespace ui_tasks {
+namespace {
+
+std::mutex g_mutex;
+std::condition_variable g_wake;
+std::deque<std::pair<obs_task_t, void *>> g_queue;
+std::thread g_worker;
+bool g_running = false;
+
+void work()
+{
+	for (;;) {
+		std::pair<obs_task_t, void *> next;
+		{
+			std::unique_lock lock(g_mutex);
+			g_wake.wait(lock, [] { return !g_running || !g_queue.empty(); });
+			if (!g_running)
+				return; // what's still queued is dropped: libobs is going away
+			next = g_queue.front();
+			g_queue.pop_front();
+		}
+		next.first(next.second);
+	}
+}
+
+void handler(obs_task_t task, void *param, bool wait)
+{
+	// A caller that waits gets its task run right here: same result, and no
+	// chance of a deadlock if it already holds something the worker needs.
+	if (wait) {
+		task(param);
+		return;
+	}
+	std::lock_guard lock(g_mutex);
+	if (!g_running)
+		return;
+	g_queue.emplace_back(task, param);
+	g_wake.notify_one();
+}
+
+} // namespace
+
+void start()
+{
+	{
+		std::lock_guard lock(g_mutex);
+		if (g_running)
+			return;
+		g_running = true;
+	}
+	g_worker = std::thread(work);
+	obs_set_ui_task_handler(handler);
+}
+
+void stop()
+{
+	{
+		std::lock_guard lock(g_mutex);
+		if (!g_running)
+			return;
+		g_running = false;
+		g_queue.clear();
+	}
+	g_wake.notify_all();
+	if (g_worker.joinable())
+		g_worker.join();
+}
+
+} // namespace ui_tasks
 
 namespace {
 
@@ -142,6 +224,7 @@ bool ObsSession::start(const std::filesystem::path &runtimeRoot, const std::file
 		return false;
 	}
 	started_ = true;
+	ui_tasks::start();
 
 	// 48 kHz stereo matches nearly every Windows output device, so WASAPI
 	// sources rarely need resampling.
@@ -169,6 +252,7 @@ bool ObsSession::start(const std::filesystem::path &runtimeRoot, const std::file
 	}
 	input_overlay::registerSource();
 	other_audio::registerSource();
+	app_audio::registerSource();
 	obs_log_loaded_modules();
 	obs_post_load_modules();
 	return true;
@@ -196,11 +280,24 @@ bool ObsSession::resetVideo(const VideoConfig &video, std::string &error)
 	return true;
 }
 
+long ObsSession::deviceRemovedReason() const
+{
+	if (!started_ || !videoReady_)
+		return 0;
+	obs_enter_graphics();
+	auto *device = static_cast<ID3D11Device *>(gs_get_device_obj());
+	// GetDeviceRemovedReason is cheap and safe on any thread; S_OK = still fine.
+	const HRESULT reason = device ? device->GetDeviceRemovedReason() : S_OK;
+	obs_leave_graphics();
+	return static_cast<long>(reason);
+}
+
 void ObsSession::shutdown()
 {
 	if (!started_)
 		return;
 	started_ = false;
+	ui_tasks::stop(); // after obs_shutdown no module can queue one, but stop first so none runs during teardown
 	obs_shutdown();
 	blog(LOG_INFO, "[clipforge] libobs shut down, %ld leaked allocations", bnum_allocs());
 }

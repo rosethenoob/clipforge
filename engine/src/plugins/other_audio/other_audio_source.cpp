@@ -1,18 +1,12 @@
 #include "other_audio_source.hpp"
+#include "../process_loopback/process_loopback.hpp"
 
 #include <util/base.h>
 #include <util/bmem.h>
 #include <util/windows/window-helpers.h>
 
 #include <windows.h>
-#include <audioclient.h>
-#include <audioclientactivationparams.h>
 #include <avrt.h>
-#include <ks.h>
-#include <ksmedia.h>
-#include <mmdeviceapi.h>
-#include <wrl/client.h>
-#include <wrl/implements.h>
 
 #include <atomic>
 #include <mutex>
@@ -24,7 +18,8 @@ namespace clipforge::other_audio {
 
 namespace {
 
-using Microsoft::WRL::ComPtr;
+using process_loopback::Capture;
+using process_loopback::UniqueEvent;
 
 constexpr int kAttemptsBeforeGivingUp = 3;
 constexpr DWORD kRetryMs = 1000;
@@ -32,118 +27,11 @@ constexpr ULONGLONG kWindowCheckMs = 1000;
 // The event normally wakes the thread every 10 ms. This only bounds the wait
 // if Windows doesn't signal it, which loopback streams have been known to do.
 constexpr DWORD kPacketWaitMs = 50;
-constexpr REFERENCE_TIME kBufferDuration = 5 * 10000000; // 5 s in 100 ns, as win-wasapi uses
-
-class UniqueEvent {
-public:
-	UniqueEvent() : handle_(CreateEventW(nullptr, FALSE, FALSE, nullptr)) {}
-	~UniqueEvent() { CloseHandle(handle_); }
-	UniqueEvent(const UniqueEvent &) = delete;
-	UniqueEvent &operator=(const UniqueEvent &) = delete;
-	operator HANDLE() const { return handle_; }
-	void set() const { SetEvent(handle_); }
-
-private:
-	HANDLE handle_;
-};
-
-// Windows calls this on a thread of its own, so it has to be free-threaded.
-class ActivationHandler
-	: public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
-					      Microsoft::WRL::FtmBase, IActivateAudioInterfaceCompletionHandler> {
-public:
-	STDMETHOD(ActivateCompleted)(IActivateAudioInterfaceAsyncOperation *) override
-	{
-		done_.set();
-		return S_OK;
-	}
-	void wait() const { WaitForSingleObject(done_, INFINITE); }
-
-private:
-	UniqueEvent done_;
-};
-
-struct Capture {
-	ComPtr<IAudioClient> client;
-	ComPtr<IAudioCaptureClient> packets;
-	speaker_layout speakers = SPEAKERS_STEREO;
-	uint32_t sampleRate = 48000;
-	uint32_t channels = 2;
-};
-
-DWORD channelMask(speaker_layout layout)
-{
-	switch (layout) {
-	case SPEAKERS_MONO:
-		return KSAUDIO_SPEAKER_MONO;
-	case SPEAKERS_2POINT1:
-		return KSAUDIO_SPEAKER_2POINT1;
-	case SPEAKERS_4POINT0:
-		return KSAUDIO_SPEAKER_SURROUND;
-	case SPEAKERS_5POINT1:
-		return KSAUDIO_SPEAKER_5POINT1_SURROUND;
-	case SPEAKERS_7POINT1:
-		return KSAUDIO_SPEAKER_7POINT1_SURROUND;
-	default:
-		return KSAUDIO_SPEAKER_STEREO;
-	}
-}
 
 // Opens the capture of everything except processId and the programs it started.
 HRESULT openCapture(DWORD processId, HANDLE packetReady, Capture &capture)
 {
-	obs_audio_info mix{};
-	if (!obs_get_audio_info(&mix))
-		return E_FAIL;
-
-	// Process loopback has no format of its own: it converts to what it's
-	// asked for, so ask for the mix format and libobs needn't resample.
-	capture.speakers = mix.speakers;
-	capture.sampleRate = mix.samples_per_sec;
-	capture.channels = get_audio_channels(mix.speakers);
-	WAVEFORMATEXTENSIBLE format{};
-	format.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
-	format.Format.nChannels = static_cast<WORD>(capture.channels);
-	format.Format.nSamplesPerSec = capture.sampleRate;
-	format.Format.wBitsPerSample = 32;
-	format.Format.nBlockAlign = static_cast<WORD>(capture.channels * sizeof(float));
-	format.Format.nAvgBytesPerSec = capture.sampleRate * format.Format.nBlockAlign;
-	format.Format.cbSize = sizeof(format) - sizeof(format.Format);
-	format.Samples.wValidBitsPerSample = 32;
-	format.dwChannelMask = channelMask(mix.speakers);
-	format.SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
-
-	AUDIOCLIENT_ACTIVATION_PARAMS parameters{};
-	parameters.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
-	parameters.ProcessLoopbackParams.TargetProcessId = processId;
-	parameters.ProcessLoopbackParams.ProcessLoopbackMode = PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE;
-	PROPVARIANT activation{};
-	activation.vt = VT_BLOB;
-	activation.blob.cbSize = sizeof(parameters);
-	activation.blob.pBlobData = reinterpret_cast<BYTE *>(&parameters);
-
-	auto handler = Microsoft::WRL::Make<ActivationHandler>();
-	ComPtr<IActivateAudioInterfaceAsyncOperation> operation;
-	HRESULT result = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, __uuidof(IAudioClient),
-						     &activation, handler.Get(), &operation);
-	if (FAILED(result))
-		return result;
-	handler->wait();
-	HRESULT activated = E_FAIL;
-	ComPtr<IUnknown> unknown;
-	result = operation->GetActivateResult(&activated, &unknown);
-	if (FAILED(result) || FAILED(activated))
-		return FAILED(result) ? result : activated;
-	if (FAILED(result = unknown.As(&capture.client)))
-		return result;
-
-	result = capture.client->Initialize(AUDCLNT_SHAREMODE_SHARED,
-					    AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
-					    kBufferDuration, 0, &format.Format, nullptr);
-	if (FAILED(result) || FAILED(result = capture.client->SetEventHandle(packetReady)) ||
-	    FAILED(result = capture.client->GetService(IID_PPV_ARGS(&capture.packets))))
-		return result;
-	return capture.client->Start();
+	return process_loopback::open(processId, PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE, packetReady, capture);
 }
 
 // The window the game track's capture would pick for the same spec: both must

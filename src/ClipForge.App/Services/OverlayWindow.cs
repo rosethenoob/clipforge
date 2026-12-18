@@ -36,7 +36,8 @@ public sealed class OverlayWindow : Window
     private readonly Border _toastBorder;
     private readonly Border _statusBorder;
     private readonly DispatcherTimer _hideToast = new();
-    private OverlayCorner _corner = OverlayCorner.TopRight;
+    private (double X, double Y) _anchor = (1, 0);
+    private OverlaySettings _look = new();
     // Scales the whole panel; text stays crisp because WPF lays out at the
     // scaled size rather than stretching a bitmap.
     private readonly ScaleTransform _scale = new(1.35, 1.35);
@@ -89,11 +90,12 @@ public sealed class OverlayWindow : Window
     public void ApplyPalette()
     {
         var icons = (FontFamily)FindResource("IconFont");
-        var text = Palette.Brush("ViewerText");
+        var text = OverlayBrushes.Text(_look);
+        var plate = OverlayBrushes.Plate(_look);
         foreach (var border in new[] { _statusBorder, _toastBorder })
         {
-            // Nearly opaque: the text has to stay readable over snow and explosions.
-            border.Background = Palette.Brush("OverlayPlate");
+            // Nearly opaque by default: the text has to stay readable over snow and explosions.
+            border.Background = plate;
             border.BorderBrush = Palette.DefaultBrush("ControlBorder");
             border.CornerRadius = (CornerRadius)FindResource("RadiusControl");
         }
@@ -125,11 +127,12 @@ public sealed class OverlayWindow : Window
 
     public void ApplySettings(OverlaySettings settings)
     {
-        _corner = settings.Corner;
+        _look = settings;
+        _anchor = OverlayLayout.AnchorOf(settings);
         _showToasts = settings.ShowToasts;
-        var factor = settings.Size switch { OverlaySize.Small => 1.0, OverlaySize.Large => 1.8, _ => 1.35 };
-        _scale.ScaleX = _scale.ScaleY = factor;
-        var alignRight = _corner is OverlayCorner.TopRight or OverlayCorner.BottomRight;
+        _scale.ScaleX = _scale.ScaleY = OverlayLayout.ScaleOf(settings);
+        var alignRight = OverlayLayout.AlignsRight(_anchor);
+        ApplyPalette();
         _statusBorder.HorizontalAlignment = _toastBorder.HorizontalAlignment = alignRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         if (settings.Enabled)
             Show();
@@ -180,7 +183,7 @@ public sealed class OverlayWindow : Window
         _hideToast.Start();
         Reposition();
         // Played for every message, so two alike in a row still read as two. Comes from the edge the overlay sits on.
-        UiMotion.PlayEnter(_toastBorder, _corner is OverlayCorner.TopLeft or OverlayCorner.TopRight ? -ToastSlide : ToastSlide);
+        UiMotion.PlayEnter(_toastBorder, OverlayLayout.NearTop(_anchor) ? -ToastSlide : ToastSlide);
     }
 
     private void Reposition()
@@ -188,7 +191,32 @@ public sealed class OverlayWindow : Window
         var area = SystemParameters.WorkArea;
         var width = ActualWidth > 0 ? ActualWidth : 360;
         var height = ActualHeight > 0 ? ActualHeight : 80;
-        Left = _corner is OverlayCorner.TopRight or OverlayCorner.BottomRight ? area.Right - width : area.Left;
-        Top = _corner is OverlayCorner.BottomLeft or OverlayCorner.BottomRight ? area.Bottom - height : area.Top;
+        (Left, Top) = OverlayLayout.Place(area.Left, area.Top, area.Width, area.Height, width, height, _anchor);
+    }
+}
+
+/// <summary>The overlay's colors: the user's own, or the theme's, with the background as solid as they chose.</summary>
+public static class OverlayBrushes
+{
+    public static Brush Plate(OverlaySettings settings)
+    {
+        Brush brush = OverlayLayout.TryParseColor(settings.BackgroundColor, out var r, out var g, out var b)
+            ? new SolidColorBrush(Color.FromRgb(r, g, b))
+            : Palette.Brush("OverlayPlate").CloneCurrentValue();
+        // Opacity on the brush, not the panel, so the text stays fully visible.
+        brush.Opacity *= settings.Opacity;
+        brush.Freeze();
+        return brush;
+    }
+
+    public static Brush Text(OverlaySettings settings) =>
+        OverlayLayout.TryParseColor(settings.TextColor, out var r, out var g, out var b)
+            ? Frozen(new SolidColorBrush(Color.FromRgb(r, g, b)))
+            : Palette.Brush("ViewerText");
+
+    private static Brush Frozen(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
     }
 }

@@ -196,6 +196,10 @@ public sealed record AudioDeviceSettings
     public string DeviceId { get; init; } = "default";
     public double Volume { get; init; } = 1.0;
     public bool Muted { get; init; }
+    /// <summary>Microphone only: takes out steady background noise (fans, hum, keyboard) with RNNoise.</summary>
+    public bool NoiseSuppression { get; init; }
+    /// <summary>Microphone only: silent until you speak, so breathing and room sound between words stay out.</summary>
+    public bool NoiseGate { get; init; }
 }
 
 /// <summary>Where game sound comes from.</summary>
@@ -275,6 +279,10 @@ public sealed record HotkeySettings
     public string ToggleRecording { get; init; } = "Ctrl+Alt+F9";
     public string ToggleOverlay { get; init; } = "Ctrl+Alt+O";
     public string ToggleMic { get; init; } = "Ctrl+Alt+M";
+    /// <summary>Puts the newest clip on the clipboard, ready to paste into a chat. Empty = not used.</summary>
+    public string ShareLastClip { get; init; } = "";
+    /// <summary>Saves a clip from a controller: one button or several held together, like "View+RB". Empty = not used.</summary>
+    public string ControllerSave { get; init; } = "";
 }
 
 /// <summary>Session recordings (a whole play session in one file) and what's made from their bookmarks.</summary>
@@ -297,8 +305,19 @@ public sealed record StorageSettings
     /// <summary>0 = keep forever.</summary>
     public int RetentionDays { get; init; }
     public bool AutoCleanupEnabled { get; init; }
+    /// <summary>
+    /// A folder, usually on a second drive, that cleanup moves old clips to instead of deleting them. Empty = delete.
+    /// Clips there stay in the Library and don't count toward the limits.
+    /// </summary>
+    public string ArchiveRoot { get; init; } = "";
     /// <summary>Folder layout under the library root. Tokens: {game} {date}.</summary>
     public string FolderPattern { get; init; } = "{game}\\{date}";
+    /// <summary>How saved clips are named. Tokens: {game} {date} {time} {length}.</summary>
+    public string ClipNamePattern { get; init; } = Library.ClipPathBuilder.DefaultFileNamePattern;
+    /// <summary>How screenshots are named. Same tokens; {length} is left out.</summary>
+    public string ScreenshotNamePattern { get; init; } = Library.ClipPathBuilder.DefaultFileNamePattern;
+    /// <summary>How clips made from a session's bookmarks are named. {kind} is "bookmark" or "highlight".</summary>
+    public string BookmarkNamePattern { get; init; } = Library.ClipPathBuilder.DefaultBookmarkNamePattern;
 }
 
 public enum ScreenshotFormat { Png, Jpg }
@@ -340,7 +359,21 @@ public sealed record OverlaySettings
 {
     public bool Enabled { get; init; } = true;
     public OverlayCorner Corner { get; init; } = OverlayCorner.TopRight;
+    /// <summary>The size before it could be set freely. Still read when <see cref="Scale"/> isn't set.</summary>
     public OverlaySize Size { get; init; } = OverlaySize.Medium;
+    /// <summary>How big the overlay is, 1 = its smallest preset. Null = from <see cref="Size"/>.</summary>
+    public double? Scale { get; init; }
+    /// <summary>
+    /// Where the overlay sits when it was dragged there: 0 = left or top edge, 1 = right or bottom edge. Null = in
+    /// <see cref="Corner"/>. Picking a corner (or a profile with its own corner) clears these.
+    /// </summary>
+    public double? PositionX { get; init; }
+    public double? PositionY { get; init; }
+    /// <summary>How solid the background is, 0.3 to 1. The text always stays fully visible.</summary>
+    public double Opacity { get; init; } = 1;
+    /// <summary>"#RRGGBB", or empty for the theme's colors.</summary>
+    public string BackgroundColor { get; init; } = "";
+    public string TextColor { get; init; } = "";
     /// <summary>Keep the status line (replay, mic) on screen. Off = only short messages after an action.</summary>
     public bool ShowStatus { get; init; } = true;
     public bool ShowMic { get; init; } = true;

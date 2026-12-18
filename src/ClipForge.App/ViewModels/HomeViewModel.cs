@@ -37,6 +37,8 @@ public sealed partial class HomeViewModel : ObservableObject
     [ObservableProperty] private string _warning = "";
     [ObservableProperty] private string _soundText = "";
     [ObservableProperty] private string _audioWarning = "";
+    /// <summary>A capture problem from <see cref="CaptureWatcher"/>, with buttons to act on it.</summary>
+    [ObservableProperty] private string _captureWarning = "";
     [ObservableProperty] private bool _isMicMuted;
     [ObservableProperty] private bool _isMicEnabled;
     [ObservableProperty] private Option? _selectedProfileOption;
@@ -71,6 +73,11 @@ public sealed partial class HomeViewModel : ObservableObject
         services.GameAudio.TargetChanged += () => Formatting.OnUi(RefreshCapture);
         actions.SavingChanged += saving => Formatting.OnUi(() => IsSaving = saving);
         actions.Feedback += feedback => Formatting.OnUi(() => LastFeedback = feedback.Message);
+        if (services.CaptureWatcher is { } watcher)
+        {
+            watcher.NoticeChanged += notice => CaptureWarning = notice?.Message ?? "";
+            CaptureWarning = watcher.Notice?.Message ?? "";
+        }
         RefreshSettings();
         RefreshStatus();
         RefreshRecent();
@@ -137,6 +144,23 @@ public sealed partial class HomeViewModel : ObservableObject
             : $"Using {active.Name}" + (_services.ActiveProfileReason.Length > 0 ? $" for {_services.ActiveProfileReason}" : "") +
               (active.Overrides.ClipSeconds is not null ? ". It sets its own clip length, so changing it above changes the profile." : ".");
     }
+
+    [RelayCommand]
+    private async Task RecordWholeMonitor()
+    {
+        try
+        {
+            if (_services.CaptureWatcher is { } watcher)
+                await watcher.RecordWholeMonitorAsync();
+        }
+        catch (EngineCommandException ex)
+        {
+            LastFeedback = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void QuietCaptureWarning() => _services.CaptureWatcher?.Quiet();
 
     [RelayCommand]
     private Task ToggleReplay() => _actions.ToggleReplayAsync();
@@ -242,7 +266,9 @@ public sealed partial class HomeViewModel : ObservableObject
             };
 
         var audio = settings.Audio;
-        SoundText = !audio.Desktop.Enabled ? "Game sound off"
+        // Same wording as the Settings checkbox: "game sound" only when the game itself is what's recorded.
+        SoundText = !audio.Desktop.Enabled
+                ? audio.GameAudioMode == GameAudioMode.Device || !engine.ProcessAudioAvailable ? "Output device off" : "Game sound off"
             : audio.GameAudioMode == GameAudioMode.Split && !engine.OtherAudioAvailable
                 ? "Windows can't record the game separately here, so your output device is recorded"
             : audio.GameAudioMode != GameAudioMode.Device && _services.GameAudio.TargetName.Length > 0

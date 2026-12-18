@@ -8,6 +8,9 @@ public partial class SessionsView : UserControl
 {
     public SessionsView() => InitializeComponent();
 
+    private void OnTimelineEntryClicked(Core.Library.TimelineEntry entry) =>
+        (DataContext as ViewModels.SessionsViewModel)?.OpenTimelineEntryCommand.Execute(entry);
+
     /// <summary>
     /// Space, M and F reach the player from anywhere on the page. Arrow keys
     /// are left to the session list, and text boxes keep every key.

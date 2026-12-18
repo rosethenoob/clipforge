@@ -176,9 +176,10 @@ public static class ProfileResolver
             (o, s) => o with { OverlayEnabled = s.Overlay.Enabled },
             (t, f) => t with { Overlay = t.Overlay with { Enabled = f.Overlay.Enabled } }),
         new("OverlayCorner", o => o.OverlayCorner is not null,
-            (s, o) => s with { Overlay = s.Overlay with { Corner = o.OverlayCorner!.Value } },
+            // A dragged position would hide the profile's corner, so the corner wins.
+            (s, o) => s with { Overlay = s.Overlay with { Corner = o.OverlayCorner!.Value, PositionX = null, PositionY = null } },
             (o, s) => o with { OverlayCorner = s.Overlay.Corner },
-            (t, f) => t with { Overlay = t.Overlay with { Corner = f.Overlay.Corner } }),
+            (t, f) => t with { Overlay = t.Overlay with { Corner = f.Overlay.Corner, PositionX = f.Overlay.PositionX, PositionY = f.Overlay.PositionY } }),
         new("ScreenshotFormat", o => o.ScreenshotFormat is not null,
             (s, o) => s with { Screenshots = s.Screenshots with { Format = o.ScreenshotFormat!.Value } },
             (o, s) => o with { ScreenshotFormat = s.Screenshots.Format },

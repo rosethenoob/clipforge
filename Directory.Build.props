@@ -8,7 +8,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Company>ClipForge</Company>
     <Product>ClipForge</Product>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <!-- Offline-first: the app never needs these at runtime. -->
     <InvariantGlobalization>false</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

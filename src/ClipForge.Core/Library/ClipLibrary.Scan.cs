@@ -28,6 +28,7 @@ public sealed partial class ClipLibrary
     {
         var rows = index.All();
         var known = rows.Select(r => Path.GetFullPath(r.FilePath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        known.UnionWith(index.ExcludedPaths()); // removed from the Library by the user
         var (_, missing, restored) = ClipPresence.Reconcile(index, rows);
         var added = 0;
 

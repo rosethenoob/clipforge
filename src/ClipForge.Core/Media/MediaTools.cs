@@ -328,6 +328,53 @@ public sealed class MediaTools(string ffmpegPath, string ffprobePath)
         }
     }
 
+    /// <summary>
+    /// Makes an animated GIF of the clip, or of its last <see cref="GifSize.MaxSeconds"/> if it's longer (replay clips
+    /// end on the moment that mattered). One ffmpeg run: palettegen picks 256 colors for this clip and paletteuse
+    /// maps to them, which looks far better than GIF's default palette. No sound: GIFs have none.
+    /// </summary>
+    public async Task<MediaInfo> MakeGifAsync(string source, string destination, GifSize size, double durationSeconds,
+        IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var seconds = Math.Min(durationSeconds, GifSize.MaxSeconds);
+        var total = Math.Max(0.1, seconds);
+        // Never upscaled: min() keeps a small clip at its own height.
+        var filter = string.Create(CultureInfo.InvariantCulture,
+            $"[0:v:0]fps={size.Fps},scale=-2:'min(ih,{size.Height})':flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle");
+        var arguments = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats" };
+        if (durationSeconds > GifSize.MaxSeconds)
+            arguments.AddRange(["-sseof", Seconds(-GifSize.MaxSeconds)]);
+        arguments.AddRange(["-i", source, "-filter_complex", filter, "-loop", "0", "-f", "gif"]);
+        var info = await WriteViaPartialAsync(destination, arguments, cancellationToken, line =>
+        {
+            if (line.StartsWith("out_time_us=", StringComparison.Ordinal) &&
+                long.TryParse(line.AsSpan(12), NumberStyles.Integer, CultureInfo.InvariantCulture, out var micros))
+                progress?.Report(Math.Clamp(micros / 1_000_000.0 / total, 0, 1));
+        }, ProcessPriorityClass.BelowNormal).ConfigureAwait(false);
+        progress?.Report(1.0);
+        return info;
+    }
+
+    /// <summary>
+    /// Joins <paramref name="parts"/> of a recording into one MP4 (see <see cref="HighlightReel"/>). Below normal
+    /// priority, like the other long encodes, so a game being played comes first.
+    /// </summary>
+    public async Task<MediaInfo> MakeHighlightReelAsync(string recording, string destination, IReadOnlyList<ReelPart> parts,
+        IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var sourceInfo = await ProbeAsync(recording, cancellationToken).ConfigureAwait(false);
+        var total = Math.Max(0.1, parts.Sum(p => p.Length));
+        var arguments = HighlightReel.Arguments(recording, parts, sourceInfo.AudioStreamCount > 0).ToList();
+        var info = await WriteViaPartialAsync(destination, arguments, cancellationToken, line =>
+        {
+            if (line.StartsWith("out_time_us=", StringComparison.Ordinal) &&
+                long.TryParse(line.AsSpan(12), NumberStyles.Integer, CultureInfo.InvariantCulture, out var micros))
+                progress?.Report(Math.Clamp(micros / 1_000_000.0 / total, 0, 1));
+        }, ProcessPriorityClass.BelowNormal).ConfigureAwait(false);
+        progress?.Report(1.0);
+        return info;
+    }
+
     private const int CompressAttempts = 3;
 
     private sealed class OverSizeLimitException(long actualBytes) : Exception

@@ -1,6 +1,7 @@
 ﻿#include "capture_graph.hpp"
 
 #include "event_writer.hpp"
+#include "plugins/app_audio/app_audio_source.hpp"
 #include "plugins/other_audio/other_audio_source.hpp"
 
 #include <algorithm>
@@ -700,8 +701,13 @@ void CaptureGraph::applyApplications(const std::vector<AppAudioConfig> &applicat
 		obs_data_set_int(settings, "priority", kMatchExecutable);
 		if (i >= appAudio_.size()) {
 			const std::string name = "ClipForge App Audio " + std::to_string(i + 1);
+			// ClipForge's own source finds the app without a window (closed to the
+			// tray) and records every copy. It uses the same Windows API as OBS's
+			// per-process capture, which is only registered where that API exists.
 			OBSSourceAutoRelease source =
-				obs_source_create("wasapi_process_output_capture", name.c_str(), settings, nullptr);
+				obs_source_get_display_name("wasapi_process_output_capture")
+					? obs_source_create(app_audio::kSourceId, name.c_str(), settings, nullptr)
+					: nullptr;
 			if (!source) {
 				EventWriter::instance().emit("appAudioUnavailable");
 				return;
@@ -739,7 +745,52 @@ void CaptureGraph::applyAudio(const AudioConfig &config)
 	applyAudioSource(microphone_, kMicChannel, "wasapi_input_capture", "ClipForge Microphone", mic, kMicMixers);
 	if (micMeter_)
 		micMeter_->attach(microphone_);
+	applyMicFilters(mic);
 	applyApplications(config.applications);
+}
+
+// Mic clean-up, as OBS's own filters on the mic source. Suppression comes first,
+// so the gate opens and closes on the cleaned-up sound. obs-filters is an
+// optional module: without it the toggles do nothing and the log says so.
+void CaptureGraph::applyMicFilters(const AudioSourceConfig &mic)
+{
+	if (!microphone_)
+		return;
+	constexpr const char *kSuppression = "ClipForge Noise Suppression";
+	constexpr const char *kGate = "ClipForge Noise Gate";
+
+	const auto remove = [&](const char *name) {
+		if (OBSSourceAutoRelease filter = obs_source_get_filter_by_name(microphone_, name)) {
+			obs_source_filter_remove(microphone_, filter);
+			blog(LOG_INFO, "[clipforge] mic: %s off", name);
+		}
+	};
+	const auto add = [&](const char *name, const char *typeId, obs_data_t *settings) {
+		OBSSourceAutoRelease filter = obs_source_create_private(typeId, name, settings);
+		if (!filter) {
+			blog(LOG_WARNING, "[clipforge] could not add %s (is obs-filters missing?)", typeId);
+			return;
+		}
+		obs_source_filter_add(microphone_, filter);
+		blog(LOG_INFO, "[clipforge] mic: %s on", name);
+	};
+
+	OBSSourceAutoRelease suppression = obs_source_get_filter_by_name(microphone_, kSuppression);
+	const bool addingSuppression = mic.noiseSuppression && !suppression;
+	if (addingSuppression) {
+		OBSDataAutoRelease settings = obs_data_create();
+		obs_data_set_string(settings, "method", "rnnoise"); // better than Speex on voice, and cheap
+		add(kSuppression, "noise_suppress_filter", settings);
+	} else if (!mic.noiseSuppression && suppression) {
+		remove(kSuppression);
+	}
+
+	OBSSourceAutoRelease gate = obs_source_get_filter_by_name(microphone_, kGate);
+	// A gate added earlier would now sit before the new suppression: add it again after it.
+	if (gate && (!mic.noiseGate || addingSuppression))
+		remove(kGate);
+	if (mic.noiseGate && (!gate || addingSuppression))
+		add(kGate, "noise_gate_filter", nullptr); // OBS's defaults: opens at -26 dB, closes at -32 dB
 }
 
 void CaptureGraph::setGameAudioTarget(const std::string &windowSpec)

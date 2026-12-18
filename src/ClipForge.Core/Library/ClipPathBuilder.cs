@@ -55,12 +55,55 @@ public static class ClipPathBuilder
         return directory;
     }
 
-    public static string BuildFileName(string? game, DateTime localTime, string extension, string? suffix = null)
+    /// <summary>The names clips and screenshots have always had: "Game 2026-12-10 21-04-33".</summary>
+    public const string DefaultFileNamePattern = "{game} {date} {time}";
+
+    /// <summary>Clips made from a session's bookmarks: "Game 2026-12-10 21-04-33 bookmark" (or "highlight").</summary>
+    public const string DefaultBookmarkNamePattern = "{game} {date} {time} {kind}";
+
+    private static readonly string[] FileNameTokens = ["{game}", "{date}", "{time}", "{length}", "{kind}"];
+
+    /// <summary>
+    /// Names a file from the user's pattern. {length} is the length in whole seconds ("30s"), or nothing when it isn't
+    /// known (screenshots). {kind} is <paramref name="kind"/> ("bookmark", "highlight"), or nothing. Without a usable
+    /// pattern the usual names are used, with the kind at the end.
+    /// </summary>
+    public static string BuildFileName(string? game, DateTime localTime, string extension, string? kind = null,
+        string? pattern = null, double? lengthSeconds = null)
     {
-        var name = $"{SanitizeSegment(game)} {localTime.ToString("yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture)}";
-        if (!string.IsNullOrEmpty(suffix))
-            name += " " + SanitizeSegment(suffix, "");
+        if (string.IsNullOrWhiteSpace(pattern) || CheckFileNamePattern(pattern) is not null)
+            pattern = string.IsNullOrEmpty(kind) ? DefaultFileNamePattern : DefaultBookmarkNamePattern;
+        var filled = pattern
+            .Replace("{game}", SanitizeSegment(game))
+            .Replace("{date}", localTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+            .Replace("{time}", localTime.ToString("HH-mm-ss", CultureInfo.InvariantCulture))
+            .Replace("{length}", lengthSeconds is { } seconds ? $"{Math.Round(seconds).ToString(CultureInfo.InvariantCulture)}s" : "")
+            .Replace("{kind}", SanitizeSegment(kind, ""));
+        // A token left empty must not leave double spaces or a dangling separator behind.
+        filled = System.Text.RegularExpressions.Regex.Replace(filled, @"\s{2,}", " ").Trim(' ', '-', '_');
+        // The parts are clean already; only the user's own text between tokens needs it. Not SanitizeSegment: its
+        // 80-character cap would cut the time off a long game name.
+        var invalid = Path.GetInvalidFileNameChars();
+        var name = new string(filled.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).TrimEnd('.', ' ');
+        if (name.Length == 0) // "{length}" alone, for a screenshot
+            return BuildFileName(game, localTime, extension, kind);
+        if (ReservedNames.Contains(name.Split('.')[0], StringComparer.OrdinalIgnoreCase))
+            name = "_" + name;
         return name + NormalizeExtension(extension);
+    }
+    /// <summary>Why a file name pattern can't be used, or null if it's fine.</summary>
+    public static string? CheckFileNamePattern(string pattern)
+    {
+        if (string.IsNullOrWhiteSpace(pattern))
+            return "Type a name pattern, for example {game} {date} {time}.";
+        var unknown = System.Text.RegularExpressions.Regex.Matches(pattern, @"\{[^}]*\}")
+            .Select(m => m.Value)
+            .FirstOrDefault(token => !FileNameTokens.Contains(token, StringComparer.Ordinal));
+        if (unknown is not null)
+            return $"ClipForge doesn't know {unknown}. Use {{game}}, {{date}}, {{time}}, {{length}} or {{kind}}.";
+        if (pattern.IndexOfAny(['\\', '/']) >= 0)
+            return "A name can't have \\ or /. The folder layout sets the folders.";
+        return null;
     }
 
     /// <summary>Whether a name has the date and time that <see cref="BuildFileName"/> puts in.</summary>

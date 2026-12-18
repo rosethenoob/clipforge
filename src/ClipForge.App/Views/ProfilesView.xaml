@@ -52,7 +52,7 @@
             <TextBlock Text="Game profiles" Style="{StaticResource Heading}" Grid.ColumnSpan="2" />
             <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,16">
                 <TextBlock Style="{StaticResource Muted}" FontSize="{StaticResource FontBody}" TextWrapping="Wrap"
-                           Text="Different settings for different games. When you play a game that has a profile, ClipForge switches to it by itself. Anything you leave on Default follows your normal settings." />
+                           Text="When you play a game that has a profile, ClipForge switches to it by itself." />
                 <TextBlock Text="{Binding ActiveText}" FontSize="{StaticResource FontBody}" Margin="0,6,0,0" Foreground="{StaticResource TertiaryBrush}" TextWrapping="Wrap" />
                 <WrapPanel Margin="0,10,0,0">
                     <TextBlock Text="When a game closes, go back to your defaults" VerticalAlignment="Center" Margin="0,0,10,0" />

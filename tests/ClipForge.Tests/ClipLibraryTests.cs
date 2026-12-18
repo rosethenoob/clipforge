@@ -147,6 +147,96 @@ public class ClipLibraryTests
         Assert.Equal(ClipOrigin.ClipForge, entry.Origin);
     }
 
+    // ---- Removing -------------------------------------------------------------
+
+    [FfmpegFact]
+    public async Task RemoveFromLibrary_KeepsTheFileAndARescanLeavesItOut()
+    {
+        var world = new World(Media);
+        Directory.CreateDirectory(world.Clips);
+        var path = PipelineIntegrationTests.MakeDump(world.Clips, 3);
+        await world.Library.ScanAsync(world.Clips);
+
+        world.Library.RemoveFromLibrary(world.Index.GetByPath(path)!);
+
+        Assert.True(File.Exists(path));
+        Assert.Empty(world.Index.All());
+        Assert.Equal(0, (await world.Library.ScanAsync(world.Clips)).Added);
+        Assert.Empty(world.Recycled);
+    }
+
+    [FfmpegFact]
+    public async Task RemoveFromLibrary_OfAMissingFile_KeepsItOutWhenItIsMovedBack()
+    {
+        var world = new World(Media);
+        Directory.CreateDirectory(world.Clips);
+        var path = PipelineIntegrationTests.MakeDump(world.Clips, 3);
+        await world.Library.ScanAsync(world.Clips);
+        var aside = path + ".aside";
+        File.Move(path, aside);
+        await world.Library.ScanAsync(world.Clips); // now Missing
+
+        world.Library.RemoveFromLibrary(world.Index.GetByPath(path)!);
+        File.Move(aside, path);
+
+        Assert.Equal(0, (await world.Library.ScanAsync(world.Clips)).Added);
+    }
+
+    [Fact]
+    public async Task RemoveFromLibrary_ThenSavedToTheSamePlace_IsListedAgain()
+    {
+        var world = new World();
+        var clip = await world.AddAsync("a.mp4");
+        world.Library.RemoveFromLibrary(clip);
+
+        await world.AddAsync("a.mp4");
+
+        Assert.Single(world.Index.All());
+        Assert.Empty(world.Index.ExcludedPaths());
+    }
+
+    [FfmpegFact]
+    public async Task Delete_ThenRestoredFromTheRecycleBin_ComesBackWithARescan()
+    {
+        var world = new World(Media);
+        Directory.CreateDirectory(world.Clips);
+        var path = PipelineIntegrationTests.MakeDump(world.Clips, 3);
+        await world.Library.ScanAsync(world.Clips);
+        var copy = path + ".bin";
+        File.Copy(path, copy);
+
+        world.Library.Delete(world.Index.GetByPath(path)!);
+        Assert.Empty(world.Index.All());
+        File.Move(copy, path); // "restored"
+
+        Assert.Equal(1, (await world.Library.ScanAsync(world.Clips)).Added);
+    }
+
+    [Fact]
+    public async Task DeletePermanently_RemovesTheFileWithoutTheRecycleBin()
+    {
+        var world = new World();
+        var clip = await world.AddAsync("a.mp4");
+
+        world.Library.DeletePermanently(clip);
+
+        Assert.False(File.Exists(clip.FilePath));
+        Assert.Empty(world.Recycled);
+        Assert.Empty(world.Index.All());
+    }
+
+    [Fact]
+    public async Task DeletePermanently_OfAMissingFile_JustLeavesTheLibrary()
+    {
+        var world = new World();
+        var clip = await world.AddAsync("a.mp4");
+        File.Delete(clip.FilePath);
+
+        world.Library.DeletePermanently(clip);
+
+        Assert.Empty(world.Index.All());
+    }
+
     // ---- Cleanup --------------------------------------------------------------
 
     [FfmpegFact]
@@ -161,6 +251,66 @@ public class ClipLibraryTests
 
         world.Library.SetMarks(world.Index.GetByPath(path)!.Id, new ClipMarks { Origin = ClipOrigin.Released });
         Assert.Equal([Path.GetFileName(path)], world.CleanUp());
+    }
+
+    [Fact]
+    public async Task CleanUp_WithAFolderForOldClips_MovesThemThereAndKeepsThemListed()
+    {
+        var world = new World();
+        var archive = Path.Combine(world.Root, "Second drive");
+        var old = await world.AddAsync(Path.Combine("Game", "2026-12-01", "old.mp4"));
+        world.Library.SetMarks((await world.AddAsync("favorite.mp4")).Id, new ClipMarks { IsFavorite = true, Tags = ["keep"] });
+        world.Library.SetMarks(old.Id, new ClipMarks { Tags = ["ace"] });
+        var settings = DeleteAllYouMay with { ArchiveRoot = archive };
+
+        var plan = world.Library.PlanCleanup(world.Clips, settings, 0, Now);
+        var moved = world.Library.CleanUp(plan, world.Clips, archive);
+
+        Assert.Equal(1, moved);
+        var record = world.Index.Get(old.Id)!;
+        Assert.Equal(Path.Combine(archive, "Game", "2026-12-01", "old.mp4"), record.FilePath);
+        Assert.True(File.Exists(record.FilePath));
+        Assert.False(File.Exists(old.FilePath));
+        Assert.Equal(["ace"], record.Tags);
+        Assert.Empty(world.Recycled);
+
+        // Moved clips don't count toward the limits any more, so the next pass leaves them be.
+        Assert.Empty(world.Library.PlanCleanup(world.Clips, settings, 0, Now).Deletions);
+    }
+
+    [Fact]
+    public async Task CleanUp_WhenTheFolderForOldClipsCantBeReached_TouchesNothing()
+    {
+        var world = new World();
+        var old = await world.AddAsync("old.mp4");
+        // A file where the folder should be: it can't be created, like an unplugged drive.
+        var blocked = world.NewFile("not a folder");
+
+        var plan = world.Library.PlanCleanup(world.Clips, DeleteAllYouMay with { ArchiveRoot = blocked }, 0, Now);
+
+        Assert.Equal(0, world.Library.CleanUp(plan, world.Clips, blocked));
+        Assert.True(File.Exists(old.FilePath));
+        Assert.NotNull(world.Index.Get(old.Id));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Clips\Game\a.mp4", @"E:\Old\Game\a.mp4")]
+    [InlineData(@"D:\Elsewhere\a.mp4", @"E:\Old\a.mp4")] // outside the clips folder: just the file name
+    public void ArchivePath_KeepsTheFoldersBelowTheClipsFolder(string file, string expected)
+    {
+        Assert.Equal(expected, ClipLibrary.ArchivePath(file, @"C:\Clips", @"E:\Old"));
+    }
+
+    [Fact]
+    public void Validate_AFolderForOldClipsInsideTheClipsFolder_IsDropped()
+    {
+        var (settings, corrections) = SettingsValidator.Validate(new AppSettings
+        {
+            Storage = new StorageSettings { LibraryRoot = @"D:\Clips", ArchiveRoot = @"D:\Clips\Old" },
+        });
+
+        Assert.Equal("", settings.Storage.ArchiveRoot);
+        Assert.Contains(corrections, c => c.Contains("inside the clips folder"));
     }
 
     [Fact]
@@ -371,8 +521,8 @@ public class ClipLibraryTests
         using (var connection = database.Open())
         {
             version = (long)Run(connection, "PRAGMA user_version")!;
-            // Back to the version before origin existed.
-            Run(connection, $"ALTER TABLE clips DROP COLUMN origin; PRAGMA user_version = {version - 1};");
+            // Back to version 2, before origin existed (and before removed_files, v4).
+            Run(connection, "DROP TABLE removed_files; ALTER TABLE clips DROP COLUMN origin; PRAGMA user_version = 2;");
             foreach (var (id, dump, session, parent) in new[] { ("saved", "d.mkv", "", ""), ("recorded", "", "s", ""), ("exported", "", "", "p"), ("unclear", "", "", "") })
             {
                 Run(connection, $"""
@@ -390,7 +540,7 @@ public class ClipLibraryTests
         using var copy = new SqliteConnection($"Data Source={path}.before-v{version};Pooling=False");
         copy.Open();
         Assert.Equal(4L, Run(copy, "SELECT COUNT(*) FROM clips"));
-        Assert.Equal(version - 1, Run(copy, "PRAGMA user_version"));
+        Assert.Equal(2L, Run(copy, "PRAGMA user_version"));
 
         static object? Run(SqliteConnection connection, string sql)
         {

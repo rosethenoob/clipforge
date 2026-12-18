@@ -81,7 +81,7 @@
                     <StackPanel>
                         <TextBlock Text="Pick a screenshot to mark up" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold" />
                         <TextBlock Style="{StaticResource Muted}" FontSize="{StaticResource FontBody}" Margin="0,6,0,0" TextWrapping="Wrap"
-                                   Text="Draw arrows and boxes, add text, blur names or chat, crop and turn. You save a copy, so the original stays as it is." />
+                                   Text="You save a copy, so the original stays as it is." />
                         <TextBlock Style="{StaticResource Muted}" FontSize="{StaticResource FontBody}" Margin="0,14,0,0" TextWrapping="Wrap"
                                    Text="You haven't taken any screenshots yet. Press your screenshot shortcut while you play and they'll show up here."
                                    Visibility="{Binding RecentScreenshots.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />

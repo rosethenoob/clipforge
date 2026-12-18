@@ -90,13 +90,30 @@ public static class SettingsValidator
             libraryRoot = "";
         }
 
+        var archiveRoot = input.Storage.ArchiveRoot?.Trim() ?? "";
+        if (archiveRoot.Length > 0 && !Path.IsPathFullyQualified(archiveRoot))
+        {
+            corrections.Add($"The folder for old clips \"{archiveRoot}\" isn't a full path, like E:\\Old clips, so cleanup deletes instead.");
+            archiveRoot = "";
+        }
+        else if (archiveRoot.Length > 0 && libraryRoot.Length > 0 && (Library.ClipPathBuilder.IsUnderRoot(libraryRoot, archiveRoot) || Library.ClipPathBuilder.IsUnderRoot(archiveRoot, libraryRoot)))
+        {
+            // Inside the clips folder, moved clips would still count toward its limits and be moved again forever.
+            corrections.Add("The folder for old clips can't be inside the clips folder, or the other way round, so cleanup deletes instead.");
+            archiveRoot = "";
+        }
+
         var storage = input.Storage with
         {
             LibraryRoot = libraryRoot,
+            ArchiveRoot = archiveRoot,
             MinFreeSpaceGigabytes = Clamp(input.Storage.MinFreeSpaceGigabytes, 1, 1000, "Minimum free space"),
             RetentionDays = Clamp(input.Storage.RetentionDays, 0, 3650, "Retention period"),
             MaxLibraryGigabytes = Math.Clamp(input.Storage.MaxLibraryGigabytes, 0, 100_000),
             FolderPattern = string.IsNullOrWhiteSpace(input.Storage.FolderPattern) ? "{game}\\{date}" : input.Storage.FolderPattern,
+            ClipNamePattern = UsablePattern(input.Storage.ClipNamePattern, Library.ClipPathBuilder.DefaultFileNamePattern),
+            ScreenshotNamePattern = UsablePattern(input.Storage.ScreenshotNamePattern, Library.ClipPathBuilder.DefaultFileNamePattern),
+            BookmarkNamePattern = UsablePattern(input.Storage.BookmarkNamePattern, Library.ClipPathBuilder.DefaultBookmarkNamePattern),
         };
 
         var sessions = input.Sessions with
@@ -145,6 +162,11 @@ public static class SettingsValidator
             Appearance = ValidAppearance(input.Appearance),
             // A value from a newer version or a hand edit must not turn into "download by itself".
             Updates = input.Updates with { Mode = Enum.IsDefined(input.Updates.Mode) ? input.Updates.Mode : UpdateMode.Notify },
+            Overlay = OverlayLayout.Valid(input.Overlay ?? new OverlaySettings()),
+            // A controller shortcut that can't be read is dropped rather than half-used.
+            Hotkeys = input.Hotkeys.ControllerSave.Length == 0 || ClipForge.Core.Hotkeys.ControllerGesture.TryParse(input.Hotkeys.ControllerSave, out _)
+                ? input.Hotkeys
+                : input.Hotkeys with { ControllerSave = "" },
         };
         return (validated, corrections);
     }
@@ -207,6 +229,9 @@ public static class SettingsValidator
     }
 
     private static int EvenDimension(int value) => value & ~1;
+
+    private static string UsablePattern(string? pattern, string fallback) =>
+        pattern is not null && Library.ClipPathBuilder.CheckFileNamePattern(pattern) is null ? pattern : fallback;
 
     private static AudioDeviceSettings ClampVolume(AudioDeviceSettings device) =>
         device with

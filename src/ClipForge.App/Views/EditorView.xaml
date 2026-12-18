@@ -219,7 +219,7 @@
                     <StackPanel>
                         <TextBlock Text="Pick a clip to edit" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold" />
                         <TextBlock Style="{StaticResource Muted}" FontSize="{StaticResource FontBody}" Margin="0,6,0,0" TextWrapping="Wrap"
-                                   Text="Cut it up, reframe it for TikTok or Shorts, or turn the mic down. Your original stays as it is. To join several clips, select them in the Library and press Make a montage." />
+                                   Text="Your original stays as it is. To join several clips, select them in the Library and press Make a montage." />
                         <TextBlock Style="{StaticResource Muted}" FontSize="{StaticResource FontBody}" Margin="0,14,0,0" Text="You haven't saved any clips yet."
                                    Visibility="{Binding RecentClips.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
                         <ItemsControl ItemsSource="{Binding RecentClips}" Margin="0,14,0,0">

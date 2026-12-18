@@ -175,6 +175,35 @@ public class CompressToSizeTests
     }
 
     [FfmpegFact]
+    public async Task MakeGif_GivesAnAnimatedGifAtTheChosenSize()
+    {
+        var directory = TestPaths.NewTempDirectory();
+        var source = MakeClip(directory, 3);
+        var progress = new List<double>();
+        var destination = Path.Combine(directory, "clip.gif");
+
+        var result = await Media.MakeGifAsync(source, destination, GifSize.All[0], 3, new Recorder(progress), CancellationToken.None);
+
+        Assert.Equal("gif", result.VideoCodec);
+        Assert.Equal(360, result.Height);
+        Assert.InRange(result.DurationSeconds, 2.7, 3.3);
+        Assert.Equal(0, result.AudioStreamCount);
+        Assert.Equal(1.0, progress[^1]);
+        Assert.Empty(Directory.GetFiles(directory, "*.partial*"));
+    }
+
+    [FfmpegFact]
+    public async Task MakeGif_OfALongClip_KeepsOnlyItsEnd()
+    {
+        var directory = TestPaths.NewTempDirectory();
+        var source = MakeClip(directory, GifSize.MaxSeconds + 4);
+
+        var result = await Media.MakeGifAsync(source, Path.Combine(directory, "clip.gif"), GifSize.All[0], GifSize.MaxSeconds + 4, null, CancellationToken.None);
+
+        Assert.InRange(result.DurationSeconds, GifSize.MaxSeconds - 0.5, GifSize.MaxSeconds + 0.5);
+    }
+
+    [FfmpegFact]
     public async Task Compress_WhenItCantFit_FailsAndLeavesNoFile()
     {
         var directory = TestPaths.NewTempDirectory();

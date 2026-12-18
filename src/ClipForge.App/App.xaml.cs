@@ -130,6 +130,7 @@ public partial class App : Application
         _actions = new ClipActions(_services);
         _services.ApplyHotkeys();
         _services.Hotkeys.Pressed += OnHotkey;
+        _services.Controller.SavePressed += () => Formatting.OnUi(() => OnHotkey(HotkeyAction.SaveReplay));
         _services.Engine.EventReceived += engineEvent =>
         {
             if (engineEvent.Name == "captureHook")
@@ -144,12 +145,19 @@ public partial class App : Application
         _profiles.Switched += message =>
             _overlay.ShowToast(message, ToastKind.Info, TimeSpan.FromSeconds(_services.Settings.Overlay.ToastSeconds));
         _autoRecorder = new SessionAutoRecorder(_services, _actions);
+        _services.CaptureWatcher = new CaptureWatcher(_services);
+        _services.CaptureWatcher.NoticeChanged += notice =>
+        {
+            if (notice is not null)
+                _overlay.ShowToast(notice.Message, ToastKind.Warning, TimeSpan.FromSeconds(Math.Max(8, _services.Settings.Overlay.ToastSeconds)));
+        };
         _services.Engine.StateChanged += () => Formatting.OnUi(() =>
         {
             _actions.CheckRecording();
             UpdateIndicators();
         });
         _services.Engine.ReplayInterrupted += resumed => _ = _actions.ReportReplayInterruptedAsync(resumed);
+        _services.Engine.GpuReset += () => Formatting.OnUi(_actions.ReportGpuReset);
         _services.Engine.StatsReceived += _ => Formatting.OnUi(UpdateIndicators);
         _services.SettingsChanged += () =>
         {
@@ -350,6 +358,7 @@ public partial class App : Application
             case HotkeyAction.Bookmark: actions.AddBookmark(); break;
             case HotkeyAction.ToggleRecording: _ = actions.ToggleRecordingAsync(); break;
             case HotkeyAction.ToggleMic: _ = actions.ToggleMicAsync(); break;
+            case HotkeyAction.ShareLastClip: _ = actions.ShareLastClipAsync(); break;
             case HotkeyAction.ToggleOverlay:
                 // In-use change: a profile that sets the overlay keeps the toggle to itself.
                 _ = _services!.ChangeSettingsInUseAsync(s => s with { Overlay = s.Overlay with { Enabled = !s.Overlay.Enabled } });
@@ -467,6 +476,7 @@ public partial class App : Application
         _maintenance?.Stop();
         _profiles?.Dispose();
         _autoRecorder?.Dispose();
+        _services?.CaptureWatcher?.Dispose();
         try
         {
             if (_mainViewModel is not null)
@@ -519,12 +529,26 @@ public partial class App : Application
         Dispatcher.PushFrame(wait);
     }
 
+    // Set while the message box is open. The box runs its own message loop, so a page that fails while laying out fails
+    // again inside it, and without this every failure would open another box until the stack ran out.
+    private bool _reportingException;
+
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Log("Unhandled UI exception: " + e.Exception);
-        MessageBox.Show($"Something went wrong, but ClipForge kept running.\n\n{e.Exception.Message}\n\nDetails were written to the log in Diagnostics.",
-            "ClipForge", MessageBoxButton.OK, MessageBoxImage.Warning);
         e.Handled = true;
+        if (_reportingException)
+            return;
+        _reportingException = true;
+        try
+        {
+            MessageBox.Show($"Something went wrong, but ClipForge kept running.\n\n{e.Exception.Message}\n\nDetails were written to the log in Diagnostics.",
+                "ClipForge", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _reportingException = false;
+        }
     }
 
     private void Log(string message) =>

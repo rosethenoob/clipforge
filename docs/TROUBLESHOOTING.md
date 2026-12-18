@@ -9,6 +9,7 @@ engine and app logs, and **Copy report** copies a summary you can paste into a m
 | **"Windows protected your PC" when you run the installer** | The installer isn't signed. If you got it from someone you trust, click **More info**, then **Run anyway**. |
 | **Setup says ClipForge is still running** | Right-click its icon in the notification area and choose **Quit ClipForge**, then click **OK** in Setup. |
 | **"Instant replay keeps stopping"** | Check that the drive with `%LOCALAPPDATA%` has free space, then turn instant replay on again. If it goes on, look at the newest `engine-*.log`. |
+| **"Your graphics driver reset"** | Windows restarted the graphics driver, often after a monitor was unplugged, a driver update, or a game crash. ClipForge restarts capture by itself within a few seconds. The footage from before the reset is gone. If it happens often, update your graphics driver. |
 | **Home says "Capture stopped"** | Press **Restart capture**. If it keeps stopping, try another encoder or a lower resolution in **Settings > Quality**, then look at the newest `engine-*.log`. |
 | **Clips are black** | In **Settings > What to capture > Advanced**, set **Capture method** to **Windows Graphics Capture**. With Game capture, the game may be blocking it; switch to **One window** or **Whole monitor**. |
 | **Home says "Waiting for a game" or "Waiting for a picture"** | Game capture is waiting for a fullscreen game. Start the game, or switch to **Whole monitor**. |
@@ -18,7 +19,7 @@ engine and app logs, and **Copy report** copies a summary you can paste into a m
 | **Dropped frames or the game stutters** | Use a hardware encoder, or lower the resolution, frame rate or bitrate. Diagnostics lists render lag and encoder skips separately, which tells you whether the GPU or the encoder is falling behind. |
 | **No microphone in clips** | In **Settings > Audio**, check that **Record my microphone** is on, the right device is picked, and the mic isn't muted. In Windows, make sure **Privacy & security > Microphone** lets desktop apps use the mic. |
 | **Discord isn't on its own track** | This needs Windows 10 version 2004 or newer. With Discord running, add it under **Settings > Audio > Advanced > Add an app track**. |
-| **A clip shows "File missing"** | It was moved or deleted outside ClipForge. Move it back and press **Rescan folders**, or remove it from the Library. |
+| **A clip shows "File missing"** | It was moved or deleted outside ClipForge. Move it back and press **Rescan folders**, or right-click it and choose **Remove from Library**. |
 | **ClipForge crashed during a save** | On the next start, finished saves are kept (marked "Recovered") and half-written temporary files are removed. Check **Diagnostics > Activity** for details. |
 | **The Library looks empty after a crash** | If the database was damaged, ClipForge goes back to its daily copy and looks through your clip folders for newer clips. You may have to redo favorites, tags and notes from the last day. Press **Rescan folders** to be sure. Your videos are never stored inside the database. |
 | **My input overlay doesn't show up in clips** | Open **Preview** and select the overlay. The panel says why: no game is running, or you record your whole monitor and need **Always**. Also check that the box next to its name is ticked. |

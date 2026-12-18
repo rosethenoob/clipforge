@@ -30,6 +30,15 @@ public interface IClipIndex
     /// <summary>Removes a session recording: its Library entry, its session and the session's bookmarks, all or nothing.</summary>
     void DeleteRecording(string filePath, string sessionId);
 
+    /// <summary>
+    /// Keeps a file out of the Library after the user removed it, so a rescan doesn't bring it back. Adding the file
+    /// again with <see cref="Upsert"/> lifts this.
+    /// </summary>
+    void Exclude(string filePath);
+
+    /// <summary>Full paths kept out by <see cref="Exclude"/>, compared without case like Windows does.</summary>
+    IReadOnlySet<string> ExcludedPaths();
+
     SessionRecord? GetSessionByPath(string filePath);
     IReadOnlyList<SessionRecord> SessionsWithBookmarks();
 

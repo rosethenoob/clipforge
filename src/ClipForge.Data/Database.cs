@@ -305,5 +305,13 @@ internal static class Migrations
         ALTER TABLE clips ADD COLUMN origin TEXT NOT NULL DEFAULT 'Unknown';
         UPDATE clips SET origin = 'ClipForge' WHERE source_dump_path <> '' OR session_id <> '' OR parent_id <> '';
         """,
+        // v4: files the user removed from the Library while they're still on disk. A rescan would add them again
+        // otherwise. Saving or importing the same path takes it off the list. Older versions ignore the table.
+        """
+        CREATE TABLE removed_files (
+            file_path    TEXT PRIMARY KEY COLLATE NOCASE,
+            removed_utc  TEXT NOT NULL
+        );
+        """,
     ];
 }

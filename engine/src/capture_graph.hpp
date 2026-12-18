@@ -57,6 +57,9 @@ struct AudioSourceConfig {
 	std::string deviceId = "default"; // WASAPI endpoint id, "default" follows Windows
 	float volume = 1.0f;              // linear multiplier, 0..2
 	bool muted = false;
+	// Microphone only: OBS's RNNoise noise suppression and noise gate filters.
+	bool noiseSuppression = false;
+	bool noiseGate = false;
 };
 
 struct AppAudioConfig {
@@ -194,6 +197,7 @@ private:
 	bool appsJoinMix() const;
 	void routeApplications();
 	void applyApplications(const std::vector<AppAudioConfig> &applications);
+	void applyMicFilters(const AudioSourceConfig &mic);
 	void updateGameAudioRouting();
 
 	static void onGameHooked(void *param, calldata_t *data);

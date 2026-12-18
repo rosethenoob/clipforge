@@ -19,6 +19,8 @@
             <StackPanel Margin="20,18,20,22" ui:UiMotion.EnterFrom="8">
                 <TextBlock x:Name="TitleText" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" TextWrapping="Wrap" />
                 <TextBlock x:Name="BodyText" TextWrapping="Wrap" LineHeight="19" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBox x:Name="InputBox" Visibility="Collapsed" Margin="0,12,0,0" Width="140" HorizontalAlignment="Left" />
+                <TextBlock x:Name="InputError" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource WarningBrush}" />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

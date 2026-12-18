@@ -45,6 +45,9 @@ internal static partial class UiSnapshots
         ("following", FollowProfileAsync),
         ("bookmarks", BookmarkSessionAsync),
         ("credits", ShowCreditsAsync),
+        ("capture", WarnAboutCaptureAsync),
+        ("trim", QuickTrimAsync),
+        ("reel", SessionSummaryAsync),
         ("themes", EveryThemeAsync),
         ("help", UseHelpAsync),
         ("controllers", ChooseInputModeAsync),
@@ -431,6 +434,98 @@ internal static partial class UiSnapshots
         menu.IsOpen = false;
     }
 
+    /// <summary>
+    /// A session's summary line with clips saved while it recorded and its bookmarks, a clip played from it, the
+    /// one-click highlight reel, and the Settings option that moves old clips instead of deleting them.
+    /// </summary>
+    private static async Task SessionSummaryAsync(SceneContext scene)
+    {
+        var services = scene.Services;
+        var clips = services.Clips.All().Where(r => r.Kind == Core.Library.ClipKind.Clip && File.Exists(r.FilePath)).OrderBy(r => r.CreatedUtc).ToList();
+        var source = clips.First(c => c.DurationSeconds >= 8);
+        var folder = Path.Combine(services.LibraryRoot, "Sessions", "Snapshot Game");
+        Directory.CreateDirectory(folder);
+        var recording = Path.Combine(folder, "summary" + Path.GetExtension(source.FilePath));
+        File.Copy(source.FilePath, recording, overwrite: true);
+        // Started a little before the first seeded clip was saved, so the seeded clips land on the line.
+        var started = clips[0].CreatedUtc.AddSeconds(-clips[0].DurationSeconds - 60);
+        var ended = started.AddMinutes(20);
+        services.Sessions.Start(new Core.Library.SessionRecord("snap-summary", recording, "Snapshot Game", started, ended, Core.Library.SessionStatus.Completed));
+        services.Sessions.Finish("snap-summary", ended, Core.Library.SessionStatus.Completed);
+        services.Sessions.AddBookmark(new Core.Library.BookmarkRecord("snap-s1", "snap-summary", 3, started.AddSeconds(3), "Clutch", ""));
+        services.Sessions.AddBookmark(new Core.Library.BookmarkRecord("snap-s2", "snap-summary", 7, started.AddSeconds(7), "", ""));
+
+        var sessions = scene.ViewModel.Sessions;
+        scene.ViewModel.CurrentPage = Page.Sessions;
+        sessions.Refresh();
+        sessions.Selected = sessions.Sessions.First(s => s.Session.Id == "snap-summary");
+        await Task.Delay(500).ConfigureAwait(true);
+        var onLine = sessions.Timeline.Count(e => e.Kind == Core.Library.TimelineKind.Clip);
+        scene.Check($"clips saved while it recorded are on the line ({onLine})", onLine > 0);
+        scene.Check("so are both bookmarks", sessions.Timeline.Count(e => e.Kind == Core.Library.TimelineKind.Bookmark) == 2);
+        scene.Check($"the summary counts them: \"{sessions.TimelineSummary}\"", sessions.TimelineSummary.Contains("2 bookmarks") && sessions.TimelineSummary.Contains("clip"));
+        var strip = FindChild<Views.SessionTimelineStrip>(scene.Window);
+        scene.Check("the strip is drawn across the page", strip is { IsVisible: true, ActualWidth: > 300 });
+        await scene.SnapAsync("03f-Sessions-timeline").ConfigureAwait(true);
+
+        var clipEntry = sessions.Timeline.First(e => e.Kind == Core.Library.TimelineKind.Clip);
+        sessions.OpenTimelineEntryCommand.Execute(clipEntry);
+        scene.Check("clicking a saved clip plays it", sessions.PreviewPath is { } played && services.Clips.Get(clipEntry.Id)?.FilePath == played);
+
+        await sessions.MakeReelCommand.ExecuteAsync(null).ConfigureAwait(true);
+        var reel = services.Clips.All().FirstOrDefault(r => r.SessionId == "snap-summary" && r.FilePath.Contains("highlight reel"));
+        scene.Check($"the reel is in the Library ({sessions.Message})", reel is not null && File.Exists(reel.FilePath) && sessions.Message.StartsWith("Highlight reel saved"));
+        // Bookmarks at 3 s and 7 s overlap, so they play once: at most the recording's own length.
+        scene.Check($"overlapping moments play once ({reel?.DurationSeconds:0.0} s)", reel is { DurationSeconds: > 1 } && reel.DurationSeconds <= source.DurationSeconds + 0.5);
+        scene.Check("the reel isn't listed as saved during the session", sessions.Timeline.All(e => e.Id != reel?.Id));
+        await scene.SnapAsync("03g-Sessions-reel").ConfigureAwait(true);
+
+        // Settings: with a folder for old clips, cleanup's words say move.
+        scene.ViewModel.CurrentPage = Page.Settings;
+        var settings = scene.ViewModel.Settings;
+        await Task.Delay(500).ConfigureAwait(true);
+        foreach (var expander in FindChildren<System.Windows.Controls.Expander>(scene.Window))
+            expander.IsExpanded = true;
+        settings.ArchiveRoot = @"E:\Old clips";
+        await Task.Delay(300).ConfigureAwait(true);
+        ScrollIntoView(scene.Window, "Move old clips to (for example a second drive)");
+        await scene.SnapAsync("41m-Settings-move-old-clips").ConfigureAwait(true);
+        scene.Check("cleanup offers to move, not delete", settings.AutoCleanupLabel.Contains("move old clips") && settings.RetentionLabel.StartsWith("Move"));
+        settings.ClearArchiveCommand.Execute(null);
+        scene.Check("clearing it goes back to deleting", settings.AutoCleanupLabel.Contains("delete old clips"));
+        settings.RevertCommand.Execute(null);
+    }
+
+    /// <summary>Quick Trim in the Library: a range set from the player, saved as a lossless copy next to the original.</summary>
+    private static async Task QuickTrimAsync(SceneContext scene)
+    {
+        var library = scene.ViewModel.Library;
+        scene.ViewModel.CurrentPage = Page.Clips;
+        await library.RefreshAsync().ConfigureAwait(true);
+        await SceneContext.UntilAsync(() => FindChild<LibraryView>(scene.Window) is not null).ConfigureAwait(true);
+        var list = FindChild<LibraryView>(scene.Window)!.Items;
+        list.SelectedItem = library.Items.First(i => i.IsVideo && !i.IsMissing && i.Record.DurationSeconds >= 8);
+        await Task.Delay(500).ConfigureAwait(true);
+        var original = library.Selected!.Record;
+
+        library.StartTrimCommand.Execute(null);
+        scene.Check("a fresh trim keeps it all, so there's nothing to save yet", library.IsTrimming && !library.CanSaveTrim);
+        library.SetTrimStart(2);
+        library.SetTrimEnd(1); // before the start: pushed to a second after it
+        scene.Check("the end can't go before the start", Math.Abs(library.Trim.End - 3) < 0.01);
+        library.SetTrimEnd(6);
+        await scene.SnapAsync("17z-Library-quick-trim").ConfigureAwait(true);
+
+        await library.SaveTrimCommand.ExecuteAsync(null).ConfigureAwait(true);
+        await library.RefreshAsync().ConfigureAwait(true);
+        var copy = library.Items.Select(i => i.Record).FirstOrDefault(r => r.ParentId == original.Id && r.FilePath.Contains(" trimmed"));
+        scene.Check("the copy is in the Library next to the original", copy is not null && Path.GetDirectoryName(copy.FilePath) == Path.GetDirectoryName(original.FilePath));
+        // The test clips have one keyframe at the start, so the lossless cut may begin there: 4 to 6 seconds.
+        scene.Check($"the copy ends at End and is 4 to 6 seconds (it's {copy?.DurationSeconds:0.0})", copy is { DurationSeconds: >= 3.8 and <= 6.2 });
+        scene.Check("the original is unchanged", File.Exists(original.FilePath) && new FileInfo(original.FilePath).Length == original.SizeBytes);
+        scene.Check("the panel closes with a note", !library.IsTrimming && library.TrimMessage.StartsWith("Saved"));
+    }
+
     /// <summary>A clip saved in the background refreshes the list. That mustn't disturb what's being typed next to it.</summary>
     private static async Task KeepTypingAsync(SceneContext scene)
     {
@@ -648,6 +743,36 @@ internal static partial class UiSnapshots
         updates.Pretend(UpdateStage.None, next);
     }
 
+    // The capture warning on Home, and the sampler behind the first-time check, on pictures made here.
+    private static async Task WarnAboutCaptureAsync(SceneContext scene)
+    {
+        scene.ViewModel.CurrentPage = Page.Home;
+        scene.ViewModel.Home.CaptureWarning = "Clips of Valorant would be black. Game capture can't see it, often because of its anti-cheat.";
+        await scene.SnapAsync("25a-Home-capture-warning").ConfigureAwait(true);
+        scene.ViewModel.Home.CaptureWarning = "";
+
+        byte[] Sampled(System.Windows.Media.Color color)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"clipforge-sample-{Guid.NewGuid():N}.png");
+            var pixel = unchecked((int)(0xFF000000u | (uint)(color.R << 16 | color.G << 8 | color.B)));
+            var picture = System.Windows.Media.Imaging.BitmapSource.Create(1920, 1080, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null,
+                Enumerable.Repeat(pixel, 1920 * 1080).ToArray(), 1920 * 4);
+            using (var stream = File.Create(path))
+            {
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+                encoder.Save(stream);
+            }
+            var luma = CaptureWatcher.Sample(path);
+            File.Delete(path);
+            return luma;
+        }
+        var black = Sampled(System.Windows.Media.Colors.Black);
+        var gray = Sampled(System.Windows.Media.Colors.Gray);
+        scene.Check("a picture is sampled to 64 by 36", black.Length == Core.Capture.CaptureCheck.SampleWidth * Core.Capture.CaptureCheck.SampleHeight);
+        scene.Check("a black picture counts as black, a gray one doesn't", Core.Capture.CaptureCheck.IsBlack(black) && !Core.Capture.CaptureCheck.IsBlack(gray));
+    }
+
     private static async Task ShowCreditsAsync(SceneContext scene)
     {
         scene.ViewModel.CurrentPage = Page.Credits;
@@ -750,8 +875,19 @@ internal static partial class UiSnapshots
         var copies = menu.Items.OfType<System.Windows.Controls.MenuItem>().First(m => (string?)m.Header == "Make a smaller copy");
         copies.IsSubmenuOpen = true;
         await Task.Delay(500).ConfigureAwait(true);
-        scene.Report.Add($"       sizes: {string.Join(", ", copies.Items.Cast<int>())}; enabled {copies.IsEnabled}; shown as: {string.Join(", ", copies.Items.Cast<object>().Select(i => copies.ItemContainerGenerator.ContainerFromItem(i) is System.Windows.Controls.MenuItem m ? FindChildren<System.Windows.Controls.TextBlock>(m).FirstOrDefault(t => t.Text.Length > 1)?.Text : "?"))}");
+        scene.Report.Add($"       sizes: {string.Join(", ", copies.Items.Cast<SizeChoice>().Select(c => c.Megabytes?.ToString() ?? "typed"))}; enabled {copies.IsEnabled}; shown as: {string.Join(", ", copies.Items.Cast<object>().Select(i => copies.ItemContainerGenerator.ContainerFromItem(i) is System.Windows.Controls.MenuItem m ? FindChildren<System.Windows.Controls.TextBlock>(m).FirstOrDefault(t => t.Text.Length > 1)?.Text : "?"))}");
         menu.IsOpen = false;
         list.SelectedItems.Clear();
+
+        // "Other size…": the number box, and what a wrong answer says. Shown, pictured, then cancelled.
+        var dialog = new AppDialog("Make a smaller copy", "The most it may be, in MB. Discord's free limit is 10 MB.", "Make the copy", "Cancel", false);
+        dialog.AskForInput("8", "Size in MB", input => int.TryParse(input, out var mb) && mb is >= 1 and <= 4000 ? null : "Type a whole number from 1 to 4000.");
+        dialog.Owner = scene.Window;
+        dialog.Show();
+        dialog.InputBox.Text = "lots";
+        dialog.ConfirmButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        scene.Check("a size that isn't a number keeps the dialog open", dialog.IsVisible);
+        await SnapAsync(dialog, scene.Directory, "17y-Copy-size-dialog").ConfigureAwait(true);
+        dialog.Close();
     }
 }

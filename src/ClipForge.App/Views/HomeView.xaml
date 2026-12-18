@@ -12,6 +12,17 @@
                     <TextBlock Text="{Binding AudioWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
+            <Border Style="{StaticResource WarningBanner}" Margin="0,0,0,12" ui:UiMotion.EnterFrom="-8" Visibility="{Binding CaptureWarning, Converter={StaticResource VisibleWhen}}">
+                <DockPanel>
+                    <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="{StaticResource WarningBrush}" Margin="0,0,10,0" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Content="Record whole monitor" Command="{Binding RecordWholeMonitorCommand}" Margin="0,0,8,0"
+                                ToolTip="Clips show your whole monitor, with every game. Change it back in Settings > What to capture." />
+                        <Button Content="Don't warn me for this game" Command="{Binding QuietCaptureWarningCommand}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding CaptureWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
             <Border Style="{StaticResource WarningBanner}" Margin="0,0,0,12" ui:UiMotion.EnterFrom="-8" Visibility="{Binding Warning, Converter={StaticResource VisibleWhen}}">
                 <DockPanel>
                     <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="{StaticResource WarningBrush}" Margin="0,0,10,0" />

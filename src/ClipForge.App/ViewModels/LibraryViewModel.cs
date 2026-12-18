@@ -182,6 +182,11 @@ public sealed partial class LibraryViewModel : ObservableObject
                 return;
             var before = _selected is not null && _selected.Id == value?.Id ? _selected : null;
             _selected = value;
+            if (before is null)
+            {
+                IsTrimming = false; // the range belongs to the clip it was set on
+                TrimMessage = "";
+            }
             if (before is null || EditTitle.Trim() == before.Title)
                 EditTitle = value?.Title ?? "";
             if (before is null || SharedTags.Split(EditTags).SequenceEqual(before.Record.Tags))
@@ -466,6 +471,13 @@ public sealed partial class LibraryViewModel : ObservableObject
             _ = Share.MakeSmallerCopyAsync(target.Record, megabytes);
     }
 
+    /// <summary>Called by the view, like <see cref="MakeCopy"/>.</summary>
+    public void MakeGif(ClipItemViewModel? item, ClipForge.Core.Media.GifSize size)
+    {
+        if ((item ?? Selected) is { IsVideo: true, IsMissing: false } target)
+            _ = Share.MakeGifAsync(target.Record, size);
+    }
+
     [RelayCommand]
     private void CopyPath(ClipItemViewModel? item)
     {
@@ -517,7 +529,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// Protected clips are skipped unless the user unprotects them first.
     /// </summary>
     [RelayCommand]
-    private async Task Delete(ClipItemViewModel? item)
+    private Task Delete(ClipItemViewModel? item) => DeleteAsync(item, permanently: false);
+
+    /// <summary>Like Delete, but skips the Recycle Bin, for people who'd empty it right after anyway.</summary>
+    [RelayCommand]
+    private Task DeletePermanently(ClipItemViewModel? item) => DeleteAsync(item, permanently: true);
+
+    private async Task DeleteAsync(ClipItemViewModel? item, bool permanently)
     {
         var targets = Targets(item).ToList();
         if (targets.Count == 0)
@@ -529,14 +547,21 @@ public sealed partial class LibraryViewModel : ObservableObject
             Dialogs.Tell("Nothing was deleted", "Protected clips can't be deleted. Unprotect them first.");
             return;
         }
-        var title = targets.Count == 1 ? $"Delete \"{targets[0].Title}\"?" : $"Delete {targets.Count} items?";
-        var details = targets.Count == 1 ? "It goes to the Recycle Bin." : "They go to the Recycle Bin.";
+        var verb = permanently ? "Delete permanently" : "Delete";
+        var title = targets.Count == 1 ? $"{verb} \"{targets[0].Title}\"?" : $"{verb} {targets.Count} items?";
+        var details = (permanently, targets.Count == 1) switch
+        {
+            (true, true) => "It skips the Recycle Bin, so you can't get it back.",
+            (true, false) => "They skip the Recycle Bin, so you can't get them back.",
+            (false, true) => "It goes to the Recycle Bin.",
+            (false, false) => "They go to the Recycle Bin.",
+        };
         if (protectedCount > 0)
             details += protectedCount == 1 ? "\n\n1 protected item will be kept." : $"\n\n{protectedCount} protected items will be kept.";
         if (targets.Any(t => t.Record.Kind == ClipKind.Recording))
             details += "\n\nThe session's bookmarks go too. Clips you made from them stay.";
         details += EditUse.Warning(_services.Library, targets.Select(t => t.Record.FilePath).ToList());
-        if (!Dialogs.Confirm(title, details, "Delete", destructive: true))
+        if (!Dialogs.Confirm(title, details, verb, destructive: true))
             return;
 
         await Task.Run(() =>
@@ -545,7 +570,10 @@ public sealed partial class LibraryViewModel : ObservableObject
             {
                 try
                 {
-                    _services.Library.Delete(target.Record);
+                    if (permanently)
+                        _services.Library.DeletePermanently(target.Record);
+                    else
+                        _services.Library.Delete(target.Record);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
                 {
@@ -556,11 +584,28 @@ public sealed partial class LibraryViewModel : ObservableObject
         _services.NotifyLibraryChanged(); // refreshes this list and the Sessions page
     }
 
+    /// <summary>
+    /// Takes entries out of the Library without touching their files, after confirmation. Works whether or not the
+    /// file is still there; a rescan won't bring them back (<see cref="ClipLibrary.RemoveFromLibrary"/>).
+    /// </summary>
     [RelayCommand]
-    private void RemoveMissing(ClipItemViewModel? item)
+    private void RemoveFromLibrary(ClipItemViewModel? item)
     {
-        foreach (var target in Targets(item).Where(t => t.IsMissing))
-            _services.Library.Forget(target.Record);
+        var targets = Targets(item).ToList();
+        if (targets.Count == 0)
+            return;
+        var title = targets.Count == 1 ? $"Remove \"{targets[0].Title}\" from the Library?" : $"Remove {targets.Count} items from the Library?";
+        var details = targets.Count == 1
+            ? "The file stays where it is, and ClipForge won't add it again when it scans your folders."
+            : "The files stay where they are, and ClipForge won't add them again when it scans your folders.";
+        if (targets.Any(t => t.Record.Kind == ClipKind.Recording))
+            details += "\n\nA session's bookmarks are removed with it. Clips you made from them stay.";
+        if (targets.Any(t => t.IsProtected || t.Record.IsFavorite))
+            details += "\n\nFavorites, protection, tags and notes on these items are lost.";
+        if (!Dialogs.Confirm(title, details, "Remove", destructive: true))
+            return;
+        foreach (var target in targets)
+            _services.Library.RemoveFromLibrary(target.Record);
         _services.NotifyLibraryChanged();
     }
 

@@ -138,6 +138,51 @@ internal static partial class UiSnapshots
         await Task.Delay(1000).ConfigureAwait(true);
         ScrollIntoView(scene.Window, "Audio");
         await scene.SnapAsync("41h-Settings-audio").ConfigureAwait(true);
+        // The meters' zones: -3 dB reaches red, -30 dB stays green.
+        ScrollIntoView(scene.Window, "Microphone");
+        // Set on the bars themselves: the engine's level updates would overwrite the view model's values.
+        var meters = FindChildren<System.Windows.Controls.ProgressBar>(scene.Window)
+            .Where(b => b.Style == (System.Windows.Style)System.Windows.Application.Current.FindResource("LevelMeter")).ToList();
+        scene.Check("two level meters on the page", meters.Count == 2);
+        if (meters.Count == 2)
+        {
+            meters[0].Value = 57.0 / 60;
+            meters[1].Value = 30.0 / 60;
+        }
+        await scene.SnapAsync("41i-Settings-meters").ConfigureAwait(true);
+
+        // The file name pattern: a live example, and the note for a token ClipForge doesn't know.
+        var settings = scene.ViewModel.Settings;
+        ScrollIntoView(scene.Window, "Save clips to");
+        settings.ClipNamePattern = "{date} {game} {length} {oops}";
+        scene.Check("an unknown token is pointed out", settings.ClipNameProblem.Contains("{oops}"));
+        await scene.SnapAsync("41j-Settings-file-names").ConfigureAwait(true);
+        settings.ClipNamePattern = "{date} {game} {length}";
+        settings.BookmarkNamePattern = "{kind} {game} {length}";
+        scene.Check("the example follows the pattern", settings.ClipNamePreview.EndsWith(" 30s.mp4") && settings.ClipNameProblem.Length == 0 && settings.BookmarkNamePreview.StartsWith("Preview: bookmark "));
+        settings.RevertCommand.Execute(null);
+
+        // The overlay's look: a dragged position, a bigger size, a see-through plate and its own colors.
+        ScrollIntoView(scene.Window, "Show the overlay");
+        settings.SetOverlayPosition(0.3, 0.7);
+        settings.OverlayScale = 2.0;
+        settings.OverlayOpacity = 0.6;
+        settings.OverlayBackground = settings.OverlayBackgrounds.First(c => c.Label == "Navy");
+        settings.OverlayText = settings.OverlayTextColors.First(c => c.Label == "Yellow");
+        await scene.SnapAsync("41l-Settings-overlay-look").ConfigureAwait(true);
+        scene.Check("a dragged position is kept apart from the corner", settings.OverlayLook is { PositionX: 0.3, PositionY: 0.7 });
+        settings.OverlayCorner = settings.OverlayCorner == Core.Settings.OverlayCorner.TopLeft ? Core.Settings.OverlayCorner.BottomRight : Core.Settings.OverlayCorner.TopLeft;
+        scene.Check("picking a corner drops the dragged position", settings.OverlayLook is { PositionX: null, PositionY: null });
+        settings.RevertCommand.Execute(null);
+
+        // The controller save shortcut. No controller is pressed here: the box times out and keeps what was set.
+        ScrollIntoView(scene.Window, "Save clip with a controller");
+        settings.ControllerSave = "View+RB";
+        await scene.SnapAsync("41k-Settings-controller").ConfigureAwait(true);
+        scene.Check("a set controller shortcut shows, with a way to clear it", settings.ControllerSaveText == "View+RB" && settings.HasControllerSave);
+        settings.ClearControllerCommand.Execute(null);
+        scene.Check("clearing leaves it unset", settings.ControllerSaveText == "Not set" && !settings.HasControllerSave);
+        settings.RevertCommand.Execute(null);
     }
 
     private static long StepTo(EditorViewModel editor, int direction)

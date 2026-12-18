@@ -36,7 +36,8 @@
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                        <TextBlock Text="{Binding By}" Style="{StaticResource Muted}" Margin="0,2,0,0" />
+                                                        <TextBlock Text="{Binding By}" Style="{StaticResource Muted}" Margin="0,2,0,0"
+                                                                   Visibility="{Binding By, Converter={StaticResource VisibleWhen}}" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{Binding License}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0" />
                                                     <Button x:Name="Website" Grid.Column="2" Content="Website" Style="{StaticResource QuietButton}" HorizontalAlignment="Right" VerticalAlignment="Center"

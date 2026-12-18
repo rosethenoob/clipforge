@@ -2,10 +2,13 @@
 
 #include "event_writer.hpp"
 #include "screenshot.hpp"
+#include "plugins/input_overlay/controller_shortcut.hpp"
 #include "utf8.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string_view>
 #include <unordered_map>
@@ -98,6 +101,8 @@ AudioSourceConfig parseAudioSource(obs_data_t *source)
 	const double volume = getDouble(source, "volume", 1.0);
 	config.volume = static_cast<float>(volume < 0.0 ? 0.0 : (volume > 2.0 ? 2.0 : volume));
 	config.muted = getBool(source, "muted", false);
+	config.noiseSuppression = getBool(source, "noiseSuppression", false);
+	config.noiseGate = getBool(source, "noiseGate", false);
 	return config;
 }
 
@@ -190,6 +195,8 @@ bool Engine::handle(obs_data_t *command)
 		{"setPreviewOverlays", &Engine::cmdSetPreviewOverlays},
 		{"setInputOverlays", &Engine::cmdSetInputOverlays},
 		{"listGamepads", &Engine::cmdListGamepads},
+		{"controllerShortcut", &Engine::cmdControllerShortcut},
+		{"simulateGpuLoss", &Engine::cmdSimulateGpuLoss},
 	};
 
 	const long long requestId = obs_data_get_int(command, "requestId");
@@ -600,6 +607,16 @@ void Engine::cmdListGamepads(long long requestId, obs_data_t *args)
 	EventWriter::instance().reply(requestId, true, result);
 }
 
+// The controller save shortcut (a ClipForge button mask, 0 = off), and whether
+// to report the buttons held, while the app records a new one. Works before
+// init: it needs no capture.
+void Engine::cmdControllerShortcut(long long requestId, obs_data_t *args)
+{
+	input_overlay::ControllerShortcut::instance().configure(static_cast<uint32_t>(obs_data_get_int(args, "buttons")),
+							 obs_data_get_bool(args, "listen"));
+	EventWriter::instance().reply(requestId, true);
+}
+
 // Enumerates a list property of a source type: monitors, windows, audio
 // devices. Values are the exact strings libobs expects back in settings.
 void Engine::cmdListOptions(long long requestId, obs_data_t *args)
@@ -703,6 +720,7 @@ void Engine::statsLoop()
 		if (!statsRunning_)
 			break;
 		outputs_.checkSaveTimeout();
+		checkGraphicsDevice();
 		{
 			std::lock_guard lock(graphMutex_);
 			graph_.syncCaptureTarget();
@@ -714,11 +732,49 @@ void Engine::statsLoop()
 	}
 }
 
+// Tests only (CLIPFORGE_ENGINE_TESTS=1): a real device loss needs a driver reset.
+void Engine::cmdSimulateGpuLoss(long long requestId, obs_data_t *)
+{
+	char *tests = nullptr;
+	size_t length = 0;
+	const bool allowed = _dupenv_s(&tests, &length, "CLIPFORGE_ENGINE_TESTS") == 0 && tests && std::strcmp(tests, "1") == 0;
+	std::free(tests);
+	if (!allowed) {
+		EventWriter::instance().reply(requestId, false, nullptr, "Unknown command.");
+		return;
+	}
+	simulatedGpuLoss_ = true;
+	EventWriter::instance().reply(requestId, true);
+}
+
+// Runs on the stats thread without graphMutex_: the device check takes the
+// graphics lock, and the command thread takes them in the other order.
+void Engine::checkGraphicsDevice()
+{
+	if (gpuLostReported_)
+		return;
+	const long reason = simulatedGpuLoss_ ? static_cast<long>(0x887A0005L) : session_.deviceRemovedReason();
+	if (reason == 0)
+		return;
+	gpuLostReported_ = true;
+	char code[16];
+	std::snprintf(code, sizeof(code), "0x%08lX", static_cast<unsigned long>(reason));
+	blog(LOG_ERROR, "[clipforge] the graphics device was lost (%s); the engine has to be restarted", code);
+	// The UI restarts the engine. Nothing here can bring the device back
+	// (see ObsSession::deviceRemovedReason), and what the replay buffer holds
+	// can't be trusted once the encoder has failed with it.
+	OBSDataAutoRelease payload = obs_data_create();
+	obs_data_set_string(payload, "reason", code);
+	EventWriter::instance().emit("gpuLost", payload);
+}
+
 void Engine::shutdown()
 {
 	if (shutDown_)
 		return;
 	shutDown_ = true;
+	// Its thread writes events; it must be gone before the writer is.
+	input_overlay::ControllerShortcut::instance().stop();
 
 	statsRunning_ = false;
 	if (statsThread_.joinable())

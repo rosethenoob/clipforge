@@ -26,6 +26,17 @@ internal static class Dialogs
 
     public static void Tell(string title, string text) => Show(new AppDialog(title, text, null, "Close", false));
 
+    /// <summary>Asks for a whole number between min and max. Null if cancelled.</summary>
+    public static int? AskNumber(string title, string text, string action, int initial, int min, int max, string label)
+    {
+        var dialog = new AppDialog(title, text, action, "Cancel", destructive: false);
+        dialog.AskForInput(initial.ToString(System.Globalization.CultureInfo.CurrentCulture), label, input =>
+            int.TryParse(input, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.CurrentCulture, out var value) && value >= min && value <= max
+                ? null
+                : $"Type a whole number from {min} to {max}.");
+        return Show(dialog) ? int.Parse(dialog.Input, System.Globalization.CultureInfo.CurrentCulture) : null;
+    }
+
     /// <summary>Opens one of the app's own dialog windows over the window in use. True if it was confirmed.</summary>
     public static bool ShowOwned(Window dialog) => Show(dialog);
 

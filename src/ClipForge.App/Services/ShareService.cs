@@ -99,6 +99,54 @@ public sealed partial class ShareService(AppServices services) : ObservableObjec
         }
     }
 
+    public Task MakeGifAsync(ClipRecord clip, GifSize size) =>
+        IsRunning ? Task.CompletedTask : _current = MakeGifCoreAsync(clip, size);
+
+    private async Task MakeGifCoreAsync(ClipRecord clip, GifSize size)
+    {
+        ResultPath = null;
+        if (services.Media is not { } media)
+        {
+            Message = "Making a GIF needs ffmpeg, which is missing from the ClipForge folder.";
+            return;
+        }
+        using var cancel = _cancel = new CancellationTokenSource();
+        IsRunning = true;
+        Progress = 0;
+        Message = "Making a GIF…";
+        try
+        {
+            var source = await media.ProbeAsync(clip.FilePath, cancel.Token);
+            var destination = ClipPathBuilder.MakeUnique(Path.Combine(services.LibraryRoot, "Exports",
+                $"{Path.GetFileNameWithoutExtension(clip.FilePath)} {size.Height}p.gif"));
+            var progress = new Progress<double>(value =>
+            {
+                if (IsRunning)
+                    Progress = value;
+            });
+            var info = await media.MakeGifAsync(clip.FilePath, destination, size, source.DurationSeconds, progress, cancel.Token);
+            await services.Library.AddAsync(new FinishedFile(destination, ClipKind.Export) { Info = info, Game = clip.Game, ParentId = clip.Id });
+            services.NotifyLibraryChanged();
+            ResultPath = destination;
+            _resultTracks = 0;
+            var cut = source.DurationSeconds > GifSize.MaxSeconds ? $" It's the last {GifSize.MaxSeconds} seconds of the clip." : "";
+            Message = $"Ready: {info.SizeBytes / 1_000_000.0:0.0} MB.{cut} It's in your Library as an export.";
+        }
+        catch (OperationCanceledException)
+        {
+            Message = "";
+        }
+        catch (Exception ex)
+        {
+            Message = "Couldn't make the GIF. " + services.Describe(ex);
+        }
+        finally
+        {
+            IsRunning = false;
+            _cancel = null;
+        }
+    }
+
     /// <summary>Stops the copy being made. Its unfinished file is deleted.</summary>
     [RelayCommand]
     private void Stop() => _cancel?.Cancel();

@@ -96,7 +96,7 @@
 
                 <!-- Audio -->
                 <StackPanel Visibility="{Binding Step, Converter={StaticResource VisibleWhenEquals}, ConverterParameter=Audio}">
-                    <CheckBox Content="Record game sound" IsChecked="{Binding GameSound}" Margin="0,8,0,0" />
+                    <CheckBox Content="Record your output device" IsChecked="{Binding GameSound}" Margin="0,8,0,0" />
                     <StackPanel Margin="24,8,0,0" IsEnabled="{Binding GameSound}">
                         <ComboBox ItemsSource="{Binding GameSoundSources}" SelectedItem="{Binding GameSoundSource}" DisplayMemberPath="Label"
                                   ToolTip="The first two work whichever device the game plays on. Picking a device records everything playing on it, including music and voice chat." />

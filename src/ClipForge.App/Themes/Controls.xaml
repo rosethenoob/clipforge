@@ -855,14 +855,41 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- Live audio level (0..1) -->
+    <!--
+        Live audio level (0..1 for -60..0 dB), colored like OBS's mixer meters: green up to -20 dB, yellow up to -9 dB,
+        red above. Stops: -20 dB = 40/60 = 0.667, -9 dB = 51/60 = 0.85. The track shows the zones dimmed; the level
+        lights them by position, so loud sound turns the end of the bar red instead of the whole bar changing color.
+        Fixed colors on purpose: they mean the same in every theme.
+    -->
+    <LinearGradientBrush x:Key="MeterZones" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#3FBF5F" Offset="0" />
+        <GradientStop Color="#3FBF5F" Offset="0.667" />
+        <GradientStop Color="#E6C229" Offset="0.667" />
+        <GradientStop Color="#E6C229" Offset="0.85" />
+        <GradientStop Color="#E5484D" Offset="0.85" />
+        <GradientStop Color="#E5484D" Offset="1" />
+    </LinearGradientBrush>
     <Style x:Key="LevelMeter" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
         <Setter Property="Width" Value="280" />
+        <Setter Property="Height" Value="8" />
         <Setter Property="HorizontalAlignment" Value="Left" />
-        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
         <Setter Property="Minimum" Value="0" />
         <Setter Property="Maximum" Value="1" />
         <Setter Property="Margin" Value="0,6,0,0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="{StaticResource MeterZones}" Opacity="0.22" CornerRadius="2" />
+                        <!-- The indicator only clips: the zones inside it span the whole track, not just the lit part. -->
+                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" ClipToBounds="True">
+                            <Rectangle Width="{Binding ActualWidth, ElementName=PART_Track}" HorizontalAlignment="Left"
+                                       Fill="{StaticResource MeterZones}" RadiusX="2" RadiusY="2" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- ==== Expander ==== "Advanced" at the bottom of each Settings card -->

@@ -17,6 +17,7 @@ public enum HotkeyAction
     ToggleRecording,
     ToggleOverlay,
     ToggleMic,
+    ShareLastClip,
 }
 
 public sealed record HotkeyRegistrationProblem(HotkeyAction Action, string Gesture, string Message);
@@ -106,6 +107,7 @@ public sealed class HotkeyManager : IDisposable
         HotkeyAction.ToggleRecording => "Start/stop session recording",
         HotkeyAction.ToggleOverlay => "Show/hide overlay",
         HotkeyAction.ToggleMic => "Mute/unmute mic",
+        HotkeyAction.ShareLastClip => "Copy last clip to share",
         _ => action.ToString(),
     };
 

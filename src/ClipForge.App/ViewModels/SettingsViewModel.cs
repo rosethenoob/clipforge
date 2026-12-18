@@ -10,6 +10,7 @@ using ClipForge.App.Services;
 using ClipForge.Core.Elevation;
 using ClipForge.Core.Engine;
 using ClipForge.Core.Hotkeys;
+using ClipForge.Core.Library;
 using ClipForge.Core.Replay;
 using ClipForge.Core.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -125,14 +126,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     // Session recording
     [ObservableProperty] private bool _autoRecord;
     [ObservableProperty] private string _sessionEstimate = "";
-    [ObservableProperty] private int _bookmarkBeforeSeconds;
-    [ObservableProperty] private int _bookmarkAfterSeconds;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BookmarkNamePreview))]
+    private int _bookmarkBeforeSeconds;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BookmarkNamePreview))]
+    private int _bookmarkAfterSeconds;
     // Audio
     [ObservableProperty] private bool _desktopEnabled;
-    [ObservableProperty] private Option? _gameAudioMode;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputSoundLabel), nameof(OutputVolumeText))]
+    private Option? _gameAudioMode;
     [ObservableProperty] private Option? _desktopDevice;
-    [ObservableProperty] private double _desktopVolume;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputVolumeText))]
+    private double _desktopVolume;
     [ObservableProperty] private bool _micEnabled;
+    [ObservableProperty] private bool _micNoiseSuppression;
+    [ObservableProperty] private bool _micNoiseGate;
     [ObservableProperty] private bool _micMuted;
     [ObservableProperty] private Option? _micDevice;
     [ObservableProperty] private double _micVolume;
@@ -152,17 +163,145 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     [ObservableProperty] private string _hotkeyBookmark = "";
     [ObservableProperty] private string _hotkeyRecording = "";
     [ObservableProperty] private string _hotkeyOverlay = "";
+    [ObservableProperty] private string _hotkeyShare = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ControllerSaveText), nameof(HasControllerSave))]
+    private string _controllerSave = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ControllerSaveText))]
+    private bool _isRecordingController;
+
+    public string ControllerSaveText => IsRecordingController ? "Press the buttons…" : ControllerSave.Length > 0 ? ControllerSave : "Not set";
+    public bool HasControllerSave => ControllerSave.Length > 0;
+
+    /// <summary>How long the controller box waits for buttons before giving up.</summary>
+    private static readonly TimeSpan ControllerWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Waits for buttons on a controller, like the keyboard boxes wait for keys: hold one or more, let go, and that's
+    /// the shortcut. Shortcuts are off meanwhile, so pressing the current one doesn't save a clip.
+    /// </summary>
+    [RelayCommand]
+    private async Task RecordController()
+    {
+        if (IsRecordingController)
+            return;
+        IsRecordingController = true;
+        _services.SuspendHotkeys();
+        try
+        {
+            await _services.Controller.ListenAsync(true);
+            // A button still held from the click (a controller used as a mouse) mustn't count.
+            while (_services.Controller.Held != Core.Hotkeys.ControllerButtons.None)
+                await Task.Delay(30);
+            var recorder = new Core.Hotkeys.ControllerGestureRecorder();
+            var until = DateTime.UtcNow + ControllerWait;
+            while (DateTime.UtcNow < until)
+            {
+                if (recorder.Update(_services.Controller.Held) is { } buttons)
+                {
+                    ControllerSave = Core.Hotkeys.ControllerGesture.Count(buttons) <= Core.Hotkeys.ControllerGesture.MaxButtons
+                        ? Core.Hotkeys.ControllerGesture.Format(buttons, _services.Controller.IsPlayStation)
+                        : ControllerSave;
+                    break;
+                }
+                await Task.Delay(30);
+            }
+        }
+        finally
+        {
+            IsRecordingController = false;
+            await _services.Controller.ListenAsync(false);
+            _services.ResumeHotkeys();
+        }
+    }
+
+    [RelayCommand]
+    private void ClearController() => ControllerSave = "";
     // Storage / screenshots / overlay / general
     [ObservableProperty] private string _libraryRoot = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ClipNamePreview), nameof(ClipNameProblem))]
+    private string _clipNamePattern = ClipPathBuilder.DefaultFileNamePattern;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScreenshotNamePreview), nameof(ScreenshotNameProblem))]
+    private string _screenshotNamePattern = ClipPathBuilder.DefaultFileNamePattern;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BookmarkNamePreview), nameof(BookmarkNameProblem))]
+    private string _bookmarkNamePattern = ClipPathBuilder.DefaultBookmarkNamePattern;
+
+    // What each pattern makes right now, named after the game of the newest clip so the names look like the
+    // user's own. A 30-second clip; a bookmark clip as long as the bookmark settings make it.
+    public string ClipNamePreview => "Preview: " + ClipPathBuilder.BuildFileName(PreviewGame, DateTime.Now, ".mp4", pattern: ClipNamePattern, lengthSeconds: 30);
+    public string ScreenshotNamePreview => "Preview: " + ClipPathBuilder.BuildFileName(PreviewGame, DateTime.Now, ".png", pattern: ScreenshotNamePattern);
+    public string BookmarkNamePreview => "Preview: " + ClipPathBuilder.BuildFileName(PreviewGame, DateTime.Now, ".mp4", "bookmark", BookmarkNamePattern,
+        BookmarkBeforeSeconds + BookmarkAfterSeconds);
+
+    // Read once: the previews update with every key typed, and the Library can be large.
+    private string? _previewGame;
+    private string PreviewGame => _previewGame ??=
+        _services.Clips.All().Where(c => c.Kind == Core.Library.ClipKind.Clip && c.Game.Length > 0).MaxBy(c => c.CreatedUtc)?.Game ?? "Valorant";
+
+    // Empty when the pattern can be used. One that can't is saved as the usual names.
+    public string ClipNameProblem => NameProblem(ClipNamePattern);
+    public string ScreenshotNameProblem => NameProblem(ScreenshotNamePattern);
+    public string BookmarkNameProblem => NameProblem(BookmarkNamePattern);
+
+    private static string NameProblem(string pattern) =>
+        ClipPathBuilder.CheckFileNamePattern(pattern) is { } problem ? problem + " Until then, the usual names are used." : "";
     [ObservableProperty] private int _minFreeGb;
     [ObservableProperty] private int _maxLibraryGb;
     [ObservableProperty] private int _retentionDays;
     [ObservableProperty] private bool _autoCleanup;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasArchive), nameof(CleanupVerb), nameof(AutoCleanupLabel), nameof(RetentionLabel), nameof(CleanupNote), nameof(PreviewCleanupLabel))]
+    private string _archiveRoot = "";
+
+    // Cleanup's words follow what it does: with a folder for old clips it moves them, otherwise it deletes them.
+    public bool HasArchive => ArchiveRoot.Trim().Length > 0;
+    public string CleanupVerb => HasArchive ? "move" : "delete";
+    public string AutoCleanupLabel => $"Let ClipForge {CleanupVerb} old clips to stay within these limits";
+    public string RetentionLabel => HasArchive ? "Move clips older than (days, 0 = never)" : "Delete clips older than (days, 0 = keep forever)";
+    public string PreviewCleanupLabel => $"Preview what cleanup would {CleanupVerb}";
+    public string CleanupNote => HasArchive
+        ? "The oldest clips go first. Favorites and protected clips are never moved. Moved clips stay in your Library and don't count toward the limits. Every move is listed in Diagnostics."
+        : "The oldest clips go first. Favorites and protected clips are never deleted, and every deletion is listed in Diagnostics. With this off, ClipForge only warns you.";
+
+    [RelayCommand]
+    private void BrowseArchive()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Choose where old clips go", InitialDirectory = ArchiveRoot };
+        if (dialog.ShowDialog() == true)
+            ArchiveRoot = dialog.FolderName;
+    }
+
+    [RelayCommand]
+    private void ClearArchive() => ArchiveRoot = "";
     [ObservableProperty] private ScreenshotFormat _screenshotFormat;
     [ObservableProperty] private bool _screenshotToClipboard;
     [ObservableProperty] private bool _overlayEnabled;
-    [ObservableProperty] private OverlayCorner _overlayCorner;
-    [ObservableProperty] private OverlaySize _overlaySize;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayAnchor))]
+    private OverlayCorner _overlayCorner;
+    [ObservableProperty] private OverlaySize _overlaySize; // kept as it was; the slider sets OverlayScale
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayScaleText), nameof(OverlayLook))]
+    private double _overlayScale = 1.35;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayAnchor))]
+    private double? _overlayPositionX;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayAnchor))]
+    private double? _overlayPositionY;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayOpacityText), nameof(OverlayLook))]
+    private double _overlayOpacity = 1;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayLook))]
+    private ColorChoice? _overlayBackground;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayLook))]
+    private ColorChoice? _overlayText;
     [ObservableProperty] private bool _overlayShowStatus;
     [ObservableProperty] private bool _overlayShowMic;
     [ObservableProperty] private bool _overlayShowWarnings;
@@ -267,7 +406,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     [
         nameof(HasUnsavedChanges), nameof(Message), nameof(IsSaving), nameof(GameLevel), nameof(MicLevel),
         nameof(GameLevelText), nameof(MicLevelText), nameof(MicDeviceWarning), nameof(QualityEstimate),
-        nameof(MemoryEstimate), nameof(SessionEstimate), nameof(StartupNote), nameof(AdministratorNote), nameof(AdministratorProblem), nameof(CanAddAppTrack), nameof(ProcessAudioAvailable), nameof(ProfileNote), nameof(ModelsDiskUse), nameof(ShortcutWarnings),
+        nameof(MemoryEstimate), nameof(SessionEstimate), nameof(StartupNote), nameof(AdministratorNote), nameof(AdministratorProblem), nameof(CanAddAppTrack), nameof(ProcessAudioAvailable), nameof(OutputSoundLabel), nameof(OutputVolumeText), nameof(ControllerSaveText), nameof(HasControllerSave), nameof(OverlayScaleText), nameof(OverlayOpacityText), nameof(HasArchive), nameof(CleanupVerb), nameof(AutoCleanupLabel), nameof(RetentionLabel), nameof(PreviewCleanupLabel), nameof(CleanupNote), nameof(OverlayLook), nameof(OverlayAnchor), nameof(IsRecordingController), nameof(ClipNamePreview), nameof(ClipNameProblem), nameof(ScreenshotNamePreview), nameof(ScreenshotNameProblem), nameof(BookmarkNamePreview), nameof(BookmarkNameProblem), nameof(ProfileNote), nameof(ModelsDiskUse), nameof(ShortcutWarnings),
     ];
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -320,8 +459,45 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     public IReadOnlyList<ScreenshotFormat> ScreenshotFormats { get; } = Enum.GetValues<ScreenshotFormat>();
     public IReadOnlyList<OverlayCorner> OverlayCorners { get; } = Enum.GetValues<OverlayCorner>();
     public IReadOnlyList<OverlaySize> OverlaySizes { get; } = Enum.GetValues<OverlaySize>();
+    public IReadOnlyList<ColorChoice> OverlayBackgrounds { get; } = ColorChoice.Backgrounds;
+    public IReadOnlyList<ColorChoice> OverlayTextColors { get; } = ColorChoice.Texts;
+    public string OverlayScaleText => $"Size: {OverlayScale / 1.35:P0}";
+    public string OverlayOpacityText => $"Background: {OverlayOpacity:P0} solid";
+
+    /// <summary>The overlay as it's set right now, for the preview. Same code as the real overlay.</summary>
+    public OverlaySettings OverlayLook => new()
+    {
+        Corner = OverlayCorner, Scale = OverlayScale, PositionX = OverlayPositionX, PositionY = OverlayPositionY,
+        Opacity = OverlayOpacity, BackgroundColor = OverlayBackground?.Hex ?? "", TextColor = OverlayText?.Hex ?? "",
+    };
+
+    public (double X, double Y) OverlayAnchor => OverlayLayout.AnchorOf(OverlayLook);
+
+    /// <summary>Called by the preview while the overlay is dragged.</summary>
+    public void SetOverlayPosition(double x, double y)
+    {
+        OverlayPositionX = Math.Clamp(x, 0, 1);
+        OverlayPositionY = Math.Clamp(y, 0, 1);
+    }
+
+    // Picking a corner puts it there, so a dragged position is dropped. Not while loading: that sets both.
+    partial void OnOverlayCornerChanged(OverlayCorner value)
+    {
+        if (_loadingDepth == 0)
+            OverlayPositionX = OverlayPositionY = null;
+    }
 
     public bool ProcessAudioAvailable => _services.Engine.ProcessAudioAvailable;
+
+    /// <summary>
+    /// "Game sound" is only true when ClipForge records the game itself. With "Everything playing on a device", or on a
+    /// Windows that can't record one app, the track is the whole output device, and the labels say so.
+    /// </summary>
+    private bool RecordsWholeDevice => GameAudioMode?.Value == nameof(Core.Settings.GameAudioMode.Device) || !ProcessAudioAvailable;
+
+    public string OutputSoundLabel => RecordsWholeDevice ? "Record your output device" : "Record game sound";
+
+    public string OutputVolumeText => $"{(RecordsWholeDevice ? "Output device volume" : "Game volume")}: {DesktopVolume:0}%";
     public bool CanAddAppTrack => AppTracks.Count < AudioSettings.MaxApplications;
 
     /// <summary>The title of the section to scroll to the next time the page opens (links in the guide).</summary>
@@ -349,6 +525,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             if (becameReady)
                 Formatting.OnUi(() => _ = LoadOptionsAsync());
         };
+        // "Default (name)" has to name the new device after a switch in Windows, and a device plugged in has to show
+        // up. LoadOptionsAsync keeps unsaved picks, so a refill can't undo a choice.
+        services.AudioDevices.Changed += () => Formatting.OnUi(() =>
+        {
+            if (services.Engine.State == EngineState.Ready)
+                _ = LoadOptionsAsync();
+        });
         services.Engine.LevelsReceived += levels => Formatting.OnUi(() => OnLevels(levels));
         AppTracks.CollectionChanged += (_, e) =>
         {
@@ -548,6 +731,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             GameAudioMode = GameAudioModes.First(m => m.Value == s.Audio.GameAudioMode.ToString());
             DesktopVolume = s.Audio.Desktop.Volume * 100;
             MicEnabled = s.Audio.Microphone.Enabled;
+            MicNoiseSuppression = s.Audio.Microphone.NoiseSuppression;
+            MicNoiseGate = s.Audio.Microphone.NoiseGate;
             MicMuted = s.Audio.Microphone.Muted;
             MicVolume = s.Audio.Microphone.Volume * 100;
             HotkeySave = s.Hotkeys.SaveReplay;
@@ -559,16 +744,28 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             HotkeyBookmark = s.Hotkeys.Bookmark;
             HotkeyRecording = s.Hotkeys.ToggleRecording;
             HotkeyOverlay = s.Hotkeys.ToggleOverlay;
+            HotkeyShare = s.Hotkeys.ShareLastClip;
+            ControllerSave = s.Hotkeys.ControllerSave;
             LibraryRoot = _services.LibraryRoot;
+            ClipNamePattern = s.Storage.ClipNamePattern;
+            ScreenshotNamePattern = s.Storage.ScreenshotNamePattern;
+            BookmarkNamePattern = s.Storage.BookmarkNamePattern;
             MinFreeGb = s.Storage.MinFreeSpaceGigabytes;
             MaxLibraryGb = (int)s.Storage.MaxLibraryGigabytes;
             RetentionDays = s.Storage.RetentionDays;
             AutoCleanup = s.Storage.AutoCleanupEnabled;
+            ArchiveRoot = s.Storage.ArchiveRoot;
             ScreenshotFormat = s.Screenshots.Format;
             ScreenshotToClipboard = s.Screenshots.CopyToClipboard;
             OverlayEnabled = s.Overlay.Enabled;
             OverlayCorner = s.Overlay.Corner;
             OverlaySize = s.Overlay.Size;
+            OverlayScale = OverlayLayout.ScaleOf(s.Overlay);
+            OverlayPositionX = s.Overlay.PositionX;
+            OverlayPositionY = s.Overlay.PositionY;
+            OverlayOpacity = s.Overlay.Opacity;
+            OverlayBackground = ColorChoice.Find(ColorChoice.Backgrounds, s.Overlay.BackgroundColor);
+            OverlayText = ColorChoice.Find(ColorChoice.Texts, s.Overlay.TextColor);
             OverlayShowStatus = s.Overlay.ShowStatus;
             OverlayShowMic = s.Overlay.ShowMic;
             OverlayShowWarnings = s.Overlay.ShowWarnings;
@@ -669,7 +866,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             await Fill(Monitors, "monitor_capture", "monitor_id", null);
             await Fill(DesktopDevices, "wasapi_output_capture", "device_id", new Option(playback is null ? "Default" : $"Default ({playback})", "default"));
             await Fill(MicDevices, "wasapi_input_capture", "device_id", new Option(recording is null ? "Default" : $"Default ({recording})", "default"));
-            await Fill(AppWindows, "wasapi_process_output_capture", "window", null);
+            // ClipForge's app source lists apps in the tray too (playing sound with no window).
+            await Fill(AppWindows, "clipforge_app_audio", "window", null);
 
             var encoders = await _services.Engine.SendAsync("listEncoders");
             var current = Encoders[0];
@@ -691,6 +889,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 _applyingPreset = false;
             }
             OnPropertyChanged(nameof(ProcessAudioAvailable));
+            OnPropertyChanged(nameof(OutputSoundLabel));
+            OnPropertyChanged(nameof(OutputVolumeText));
             UpdateMicDeviceWarning();
         }
         catch (EngineCommandException ex)
@@ -782,7 +982,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     private (string Label, string Value)[] HotkeyFields =>
     [
         ("Save clip", HotkeySave), ("Save clip, second length", HotkeySaveSecond), ("Mute mic", HotkeyMic), ("Instant replay on/off", HotkeyToggleReplay), ("Extend", HotkeyExtend),
-        ("Screenshot", HotkeyScreenshot), ("Bookmark", HotkeyBookmark), ("Recording", HotkeyRecording), ("Overlay", HotkeyOverlay),
+        ("Screenshot", HotkeyScreenshot), ("Bookmark", HotkeyBookmark), ("Recording", HotkeyRecording), ("Overlay", HotkeyOverlay), ("Copy last clip", HotkeyShare),
     ];
 
     /// <summary>Heads-ups for shortcuts without Ctrl/Alt/Shift, shown under the boxes. They don't block saving.</summary>
@@ -942,7 +1142,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             Audio = s.Audio with
             {
                 Desktop = s.Audio.Desktop with { Enabled = DesktopEnabled, DeviceId = DesktopDevice?.Value ?? "default", Volume = DesktopVolume / 100 },
-                Microphone = s.Audio.Microphone with { Enabled = MicEnabled, Muted = MicMuted, DeviceId = MicDevice?.Value ?? "default", Volume = MicVolume / 100 },
+                Microphone = s.Audio.Microphone with { Enabled = MicEnabled, Muted = MicMuted, DeviceId = MicDevice?.Value ?? "default", Volume = MicVolume / 100, NoiseSuppression = MicNoiseSuppression, NoiseGate = MicNoiseGate },
                 GameAudioMode = Enum.TryParse<GameAudioMode>(GameAudioMode?.Value, out var mode) ? mode : Core.Settings.GameAudioMode.Process,
                 ApplicationWindowSpecs = AppTracks.Where(t => t.Window is not null).Select(t => t.Window!.Value).ToList(),
                 // Merge, so volumes for apps a profile uses (but this list doesn't) survive.
@@ -954,7 +1154,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             Hotkeys = new HotkeySettings
             {
                 SaveReplay = HotkeySave.Trim(), SaveReplaySecond = HotkeySaveSecond.Trim(), ToggleMic = HotkeyMic.Trim(), ToggleReplay = HotkeyToggleReplay.Trim(), ExtendReplay = HotkeyExtend.Trim(),
-                Screenshot = HotkeyScreenshot.Trim(), Bookmark = HotkeyBookmark.Trim(), ToggleRecording = HotkeyRecording.Trim(), ToggleOverlay = HotkeyOverlay.Trim(),
+                Screenshot = HotkeyScreenshot.Trim(), Bookmark = HotkeyBookmark.Trim(), ToggleRecording = HotkeyRecording.Trim(), ToggleOverlay = HotkeyOverlay.Trim(), ShareLastClip = HotkeyShare.Trim(),
+                ControllerSave = ControllerSave,
             },
             Sessions = s.Sessions with { AutoRecord = AutoRecord, BookmarkBeforeSeconds = BookmarkBeforeSeconds, BookmarkAfterSeconds = BookmarkAfterSeconds },
             Storage = s.Storage with
@@ -964,6 +1165,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 MaxLibraryGigabytes = MaxLibraryGb,
                 RetentionDays = RetentionDays,
                 AutoCleanupEnabled = AutoCleanup,
+                ArchiveRoot = ArchiveRoot.Trim(),
+                ClipNamePattern = ClipNamePattern.Trim(),
+                ScreenshotNamePattern = ScreenshotNamePattern.Trim(),
+                BookmarkNamePattern = BookmarkNamePattern.Trim(),
             },
             Screenshots = s.Screenshots with { Format = ScreenshotFormat, CopyToClipboard = ScreenshotToClipboard },
             Transcription = s.Transcription with
@@ -976,6 +1181,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             Overlay = s.Overlay with
             {
                 Enabled = OverlayEnabled, Corner = OverlayCorner, Size = OverlaySize, ShowStatus = OverlayShowStatus,
+                Scale = Math.Round(OverlayScale, 2), PositionX = OverlayPositionX, PositionY = OverlayPositionY, Opacity = Math.Round(OverlayOpacity, 2),
+                BackgroundColor = OverlayBackground?.Hex ?? "", TextColor = OverlayText?.Hex ?? "",
                 ShowMic = OverlayShowMic, ShowWarnings = OverlayShowWarnings, ShowToasts = OverlayShowToasts, ShowFps = OverlayShowFps,
             },
             General = s.General with

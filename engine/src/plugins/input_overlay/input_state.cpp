@@ -76,8 +76,21 @@ static std::unique_ptr<PadReader> createReader(PadMode mode)
 InputHub::InputHub() = default;
 InputHub::~InputHub() = default;
 
-void InputHub::configure(bool keyboardOrMouse, const PadModes &pads, bool readOutsideGames)
+void InputHub::wantShortcutPads(bool wanted)
 {
+	if (wanted == shortcutPads_)
+		return;
+	shortcutPads_ = wanted;
+	configure(overlayKeys_, overlayPads_, readOutsideGames_);
+}
+
+void InputHub::configure(bool keyboardOrMouse, const PadModes &overlayPads, bool readOutsideGames)
+{
+	overlayKeys_ = keyboardOrMouse;
+	overlayPads_ = overlayPads;
+	PadModes pads = overlayPads;
+	if (shortcutPads_)
+		pads[static_cast<size_t>(PadMode::Automatic)] = true;
 	readOutsideGames_ = readOutsideGames;
 	if (keyboardOrMouse && !raw_)
 		raw_ = std::make_unique<RawInput>(*this);

@@ -160,7 +160,7 @@
                     <StackPanel Margin="0,0,6,0">
                         <TextBlock Text="Plugins" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                         <TextBlock Text="Input Overlay" FontWeight="SemiBold" />
-                        <TextBlock Text="Shows the keys, mouse buttons and controller buttons you press, in your clips and recordings. You can't remove it from a clip afterward." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,10" />
+                        <TextBlock Text="It's drawn into your clips and recordings, so you can't remove it from a clip afterward." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,10" />
                         <StackPanel Margin="0,0,0,10" Visibility="{Binding HasProfiles, Converter={StaticResource VisibleWhen}}">
                             <TextBlock Text="Set up overlays for" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
                             <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Label" AutomationProperties.Name="Set up overlays for"

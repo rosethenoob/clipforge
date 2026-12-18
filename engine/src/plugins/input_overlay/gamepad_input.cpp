@@ -30,8 +30,11 @@ GamepadInput::~GamepadInput()
 void GamepadInput::run()
 {
 	// Checked first because a missing delay-loaded DLL raises an exception on the first call.
-	if (!LoadLibraryExW(L"SDL3.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR)) {
-		blog(LOG_WARNING, "[clipforge] input overlay: SDL3.dll is missing, controllers won't be shown");
+	// System32 too: SDL3's own dependencies (hid.dll, setupapi.dll and more) are searched with the same flags, and
+	// with the engine's folder alone they aren't found (error 126).
+	if (!LoadLibraryExW(L"SDL3.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+		blog(LOG_WARNING, "[clipforge] input overlay: SDL3.dll couldn't be loaded (error %lu), controllers won't be read",
+		     GetLastError());
 		return;
 	}
 	SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); // the game has the focus, not us
@@ -90,6 +93,8 @@ void GamepadInput::readPad(uint32_t id, Pad &pad)
 {
 	pad.state.connected = true;
 	pad.state.playerIndex = std::clamp(SDL_GetGamepadPlayerIndex(pad.handle), 0, 3);
+	const SDL_GamepadType type = SDL_GetGamepadType(pad.handle);
+	pad.state.playStation = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
 	for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i)
 		pad.state.buttons[static_cast<size_t>(i)] =
 			SDL_GetGamepadButton(pad.handle, static_cast<SDL_GamepadButton>(i));

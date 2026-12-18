@@ -118,6 +118,9 @@ public sealed record EngineTimings
 /// FROZEN ENGINE: an engine that stops reporting is ended, which then counts
 /// as a crash. Without this the app would go on showing that replay is on.
 ///
+/// LOST GPU: after a driver reset the engine keeps running but can't capture
+/// or encode again ("gpuLost" event). It is restarted like after a crash.
+///
 /// REFUSED SETTINGS: <c>_settings</c> is what the engine runs with, never what
 /// it refused. When a change fails, the engine is put back to the settings
 /// before it, replay included, so saving the same change again tries again.
@@ -186,6 +189,8 @@ public sealed class EngineSupervisor(string enginePath, string dataDirectory, st
     /// False: it kept ending and stays off until the user turns it on.
     /// </summary>
     public event Action<bool>? ReplayInterrupted;
+    /// <summary>The graphics device was lost and the engine is being restarted (thread pool). Replay's footage is gone.</summary>
+    public event Action? GpuReset;
 
     public async Task StartAsync(AppSettings settings, bool startReplay, CancellationToken cancellationToken = default)
     {
@@ -571,6 +576,11 @@ public sealed class EngineSupervisor(string enginePath, string dataDirectory, st
                 LogLine?.Invoke("Windows can't record the game and the other sound separately here; recording the output device instead.");
                 StateChanged?.Invoke();
                 break;
+            case "gpuLost":
+                LogLine?.Invoke($"The graphics device was lost ({engineEvent.Payload["reason"]?.GetValue<string>()}). Restarting the capture engine.");
+                if (_client is { } lost)
+                    _ = Task.Run(() => RestartAfterGpuLossAsync(lost));
+                break;
         }
         EventReceived?.Invoke(engineEvent);
     }
@@ -652,6 +662,31 @@ public sealed class EngineSupervisor(string enginePath, string dataDirectory, st
         {
             _lifecycle.Release();
         }
+    }
+
+    /// <summary>
+    /// A lost graphics device (driver reset, GPU dropped off) leaves the engine running but blind: every capture,
+    /// texture and hardware encoder fails from then on, and libobs can't recover it without a swap chain. So the
+    /// engine is stopped (a session recording still gets its end written) and started fresh, like after a crash.
+    /// </summary>
+    private async Task RestartAfterGpuLossAsync(EngineClient client)
+    {
+        if (_disposed)
+            return;
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_disposed || _client != client)
+                return; // replaced meanwhile
+            await StopClientLockedAsync().ConfigureAwait(false);
+            SetState(EngineState.Faulted, "Your graphics driver reset. Restarting capture…");
+            PlanRestartLocked();
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
+        GpuReset?.Invoke();
     }
 
     /// <summary>Starts the engine again after a delay, or gives up after too many crashes. The old engine has to be gone already.</summary>

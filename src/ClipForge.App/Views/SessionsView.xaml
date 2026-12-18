@@ -16,7 +16,7 @@
 
         <TextBlock Text="Sessions" Style="{StaticResource Heading}" Grid.ColumnSpan="2" />
         <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Muted}" FontSize="{StaticResource FontBody}" Margin="0,0,0,16"
-                   Text="Full recordings of a play session. Press the bookmark shortcut while recording to mark moments, then preview them or turn them into clips here." />
+                   Text="Press the bookmark shortcut while recording to mark moments." />
 
         <Border Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource Card}" VerticalAlignment="Top" Padding="24,20"
                 Visibility="{Binding Sessions.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
@@ -75,6 +75,31 @@
                             ToolTip="The recording goes to the Recycle Bin. Clips you made from its bookmarks stay." />
                 </WrapPanel>
 
+                <!-- The session at a glance (SessionTimeline in Core). Clicking a mark plays it below. -->
+                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasTimeline, Converter={StaticResource VisibleWhen}}">
+                    <views:SessionTimelineStrip x:Name="Timeline" Entries="{Binding Timeline}" Length="{Binding TimelineLength}"
+                                                EntryClicked="OnTimelineEntryClicked" AutomationProperties.Name="Session timeline" />
+                    <WrapPanel Margin="0,2,0,0">
+                        <TextBlock Text="{Binding TimelineSummary}" Style="{StaticResource Muted}" Margin="0,0,20,4" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource SuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Clips saved" Style="{StaticResource Muted}" FontSize="{StaticResource FontSmall}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource AccentBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Bookmarks" Style="{StaticResource Muted}" FontSize="{StaticResource FontSmall}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource WarningBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Loud moments" Style="{StaticResource Muted}" FontSize="{StaticResource FontSmall}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource TextBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Screenshots" Style="{StaticResource Muted}" FontSize="{StaticResource FontSmall}" />
+                        </StackPanel>
+                    </WrapPanel>
+                </StackPanel>
+
                 <!-- Player: a bookmark's moment, or the whole recording -->
                 <StackPanel Margin="0,16,0,0" Visibility="{Binding HasPreview, Converter={StaticResource VisibleWhen}}">
                     <views:ClipPlayer x:Name="Player" Source="{Binding PreviewPath}" Status="{Binding PreviewStatus}" Marks="{Binding PreviewMarks}" AutoPlay="True" VideoHeight="240" />
@@ -105,6 +130,11 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <WrapPanel Margin="0,2,0,0" Visibility="{Binding Bookmarks.Count, Converter={StaticResource VisibleWhen}}">
+                    <Button Content="Make a highlight reel" Command="{Binding MakeReelCommand}" IsEnabled="{Binding CanMakeReel}" Margin="0,0,8,0"
+                            ToolTip="{Binding ReelHint}" ToolTipService.ShowOnDisabled="True" />
+                    <Button Content="Stop" Command="{Binding StopReelCommand}" Visibility="{Binding IsMakingReel, Converter={StaticResource VisibleWhen}}" />
+                </WrapPanel>
                 <TextBlock Text="{Binding Message}" Style="{StaticResource Muted}" FontSize="{StaticResource FontBody}" Margin="0,10,0,0" TextWrapping="Wrap" />
 
                 <!-- Loud moments: suggestions from the recording's sound (LoudMoments in Core) -->
