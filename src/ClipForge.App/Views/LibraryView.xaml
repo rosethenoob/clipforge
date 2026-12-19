@@ -312,7 +312,7 @@
                             <WrapPanel>
                                 <Button Content="Edit" ui:Ui.Glyph="&#xE8C6;" Style="{StaticResource PrimaryButton}" Command="{Binding EditCommand}" Margin="0,0,6,6"
                                         Visibility="{Binding Selected.IsVideo, Converter={StaticResource VisibleWhen}}" />
-                                <Button Content="Trim" ui:Ui.Glyph="&#xE78A;" Command="{Binding StartTrimCommand}" Margin="0,0,6,6"
+                                <Button Content="Quick Trim" ui:Ui.Glyph="&#xE78A;" Command="{Binding StartTrimCommand}" Margin="0,0,6,6"
                                         ToolTip="Cut the start and end off without opening the editor. Saves a copy."
                                         Visibility="{Binding Selected.IsVideo, Converter={StaticResource VisibleWhen}}" />
                                 <Button Content="Mark up" ui:Ui.Glyph="&#xE70F;" Style="{StaticResource PrimaryButton}" Command="{Binding AnnotateCommand}" Margin="0,0,6,6"

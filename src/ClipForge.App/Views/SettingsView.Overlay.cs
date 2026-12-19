@@ -19,6 +19,9 @@ public partial class SettingsView
     /// </summary>
     private const double SampleScale = 0.5;
 
+    /// <summary>The real overlay keeps this far from the screen's edges (OverlayWindow's margin).</summary>
+    private const double ScreenMargin = 16;
+
     private SettingsViewModel? _overlayModel;
     private Point? _dragGrab;
 
@@ -56,11 +59,27 @@ public partial class SettingsView
         OverlaySample.CornerRadius = (CornerRadius)FindResource("RadiusControl");
         OverlaySampleText.Foreground = OverlayBrushes.Text(look);
         OverlaySampleScale.ScaleX = OverlaySampleScale.ScaleY = OverlayLayout.ScaleOf(look) * SampleScale;
-        var (left, top) = OverlayLayout.Place(0, 0, OverlayCanvas.ActualWidth, OverlayCanvas.ActualHeight,
-            OverlaySample.ActualWidth, OverlaySample.ActualHeight, model.OverlayAnchor);
+        var area = PreviewArea();
+        var size = SampleSize();
+        var (left, top) = OverlayLayout.Place(area.Left, area.Top, area.Width, area.Height, size.Width, size.Height, model.OverlayAnchor);
         Canvas.SetLeft(OverlaySample, left);
         Canvas.SetTop(OverlaySample, top);
     }
+
+    /// <summary>
+    /// Where the overlay can go on the picture: the whole of it, less the real overlay's margin at the picture's scale,
+    /// so a corner here is the same corner on the screen.
+    /// </summary>
+    private Rect PreviewArea()
+    {
+        var screen = SystemParameters.WorkArea;
+        var inset = ScreenMargin * OverlayCanvas.ActualWidth / Math.Max(1, screen.Width);
+        return new Rect(inset, inset, Math.Max(0, OverlayCanvas.ActualWidth - 2 * inset), Math.Max(0, OverlayCanvas.ActualHeight - 2 * inset));
+    }
+
+    /// <summary>The sample as drawn. ActualWidth is before the LayoutTransform; this is after it.</summary>
+    private Size SampleSize() =>
+        new(OverlaySample.ActualWidth * OverlaySampleScale.ScaleX, OverlaySample.ActualHeight * OverlaySampleScale.ScaleY);
 
     private void OnOverlaySampleDown(object sender, MouseButtonEventArgs e)
     {
@@ -75,11 +94,13 @@ public partial class SettingsView
             return;
         // Back from a spot on the picture to the fractions the setting stores (see OverlayLayout.Place).
         var at = e.GetPosition(OverlayCanvas);
-        var roomX = Math.Max(1, OverlayCanvas.ActualWidth - OverlaySample.ActualWidth);
-        var roomY = Math.Max(1, OverlayCanvas.ActualHeight - OverlaySample.ActualHeight);
-        // LayoutTransform scales the grab point too, so it's measured in the scaled size.
+        var area = PreviewArea();
+        var size = SampleSize();
+        var roomX = Math.Max(1, area.Width - size.Width);
+        var roomY = Math.Max(1, area.Height - size.Height);
+        // The grab point is in the sample's own, unscaled units.
         var scale = OverlaySampleScale.ScaleX;
-        model.SetOverlayPosition((at.X - grab.X * scale) / roomX, (at.Y - grab.Y * scale) / roomY);
+        model.SetOverlayPosition((at.X - grab.X * scale - area.Left) / roomX, (at.Y - grab.Y * scale - area.Top) / roomY);
     }
 
     private void OnOverlaySampleUp(object sender, MouseButtonEventArgs e)

@@ -36,6 +36,17 @@ public sealed record ProfileOverrides
     public string? FolderPattern { get; init; }
     public bool? OverlayEnabled { get; init; }
     public OverlayCorner? OverlayCorner { get; init; }
+    /// <summary>A spot of the profile's own, 0 to 1 across the screen; set with <see cref="OverlayPositionY"/>, in place of a corner.</summary>
+    public double? OverlayPositionX { get; init; }
+    public double? OverlayPositionY { get; init; }
+    /// <summary>The status overlay's size, as <see cref="OverlaySettings.Scale"/>.</summary>
+    public double? OverlayScale { get; init; }
+    /// <summary>How solid its background is, 0.3 to 1.</summary>
+    public double? OverlayOpacity { get; init; }
+    /// <summary>"#RRGGBB", or "" for the theme's color.</summary>
+    public string? OverlayBackgroundColor { get; init; }
+    /// <summary>"#RRGGBB", or "" for the theme's color.</summary>
+    public string? OverlayTextColor { get; init; }
     public ScreenshotFormat? ScreenshotFormat { get; init; }
     /// <summary>The profile's own input overlays. They're only used if <see cref="ProfileOverlayChoice.Of"/> says so.</summary>
     public IReadOnlyList<InputOverlaySettings>? InputOverlays { get; init; }
@@ -55,7 +66,9 @@ public sealed record ProfileOverrides
         MicrophoneDevice == other.MicrophoneDevice && MicrophoneVolume == other.MicrophoneVolume && GameVolume == other.GameVolume &&
         SameList(AppTracks, other.AppTracks) && SameList(InputOverlays, other.InputOverlays) && OverlayChoice == other.OverlayChoice &&
         LibraryRoot == other.LibraryRoot && FolderPattern == other.FolderPattern && OverlayEnabled == other.OverlayEnabled &&
-        OverlayCorner == other.OverlayCorner && ScreenshotFormat == other.ScreenshotFormat;
+        OverlayCorner == other.OverlayCorner && OverlayPositionX == other.OverlayPositionX && OverlayPositionY == other.OverlayPositionY &&
+        ScreenshotFormat == other.ScreenshotFormat && OverlayScale == other.OverlayScale &&
+        OverlayOpacity == other.OverlayOpacity && OverlayBackgroundColor == other.OverlayBackgroundColor && OverlayTextColor == other.OverlayTextColor;
 
     private static bool SameList<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b) =>
         a is null ? b is null : b is not null && a.SequenceEqual(b);
@@ -175,11 +188,34 @@ public static class ProfileResolver
             (s, o) => s with { Overlay = s.Overlay with { Enabled = o.OverlayEnabled!.Value } },
             (o, s) => o with { OverlayEnabled = s.Overlay.Enabled },
             (t, f) => t with { Overlay = t.Overlay with { Enabled = f.Overlay.Enabled } }),
-        new("OverlayCorner", o => o.OverlayCorner is not null,
-            // A dragged position would hide the profile's corner, so the corner wins.
-            (s, o) => s with { Overlay = s.Overlay with { Corner = o.OverlayCorner!.Value, PositionX = null, PositionY = null } },
-            (o, s) => o with { OverlayCorner = s.Overlay.Corner },
+        // The overlay's place: a corner or a spot of the profile's own. Either one replaces a dragged position in Settings.
+        new("OverlayCorner", o => o.OverlayCorner is not null || o.OverlayPositionX is not null,
+            (s, o) => s with { Overlay = OverlayLayout.Valid(s.Overlay with
+            {
+                Corner = o.OverlayCorner ?? s.Overlay.Corner,
+                PositionX = o.OverlayPositionX,
+                PositionY = o.OverlayPositionX is null ? null : o.OverlayPositionY ?? 0.5,
+            }) },
+            (o, s) => s.Overlay.PositionX is { } x
+                ? o with { OverlayCorner = null, OverlayPositionX = x, OverlayPositionY = s.Overlay.PositionY ?? 0.5 }
+                : o with { OverlayCorner = s.Overlay.Corner, OverlayPositionX = null, OverlayPositionY = null },
             (t, f) => t with { Overlay = t.Overlay with { Corner = f.Overlay.Corner, PositionX = f.Overlay.PositionX, PositionY = f.Overlay.PositionY } }),
+        new("OverlayScale", o => o.OverlayScale is not null,
+            (s, o) => s with { Overlay = OverlayLayout.Valid(s.Overlay with { Scale = o.OverlayScale }) },
+            (o, s) => o with { OverlayScale = OverlayLayout.ScaleOf(s.Overlay) },
+            (t, f) => t with { Overlay = t.Overlay with { Scale = f.Overlay.Scale, Size = f.Overlay.Size } }),
+        new("OverlayOpacity", o => o.OverlayOpacity is not null,
+            (s, o) => s with { Overlay = OverlayLayout.Valid(s.Overlay with { Opacity = o.OverlayOpacity!.Value }) },
+            (o, s) => o with { OverlayOpacity = s.Overlay.Opacity },
+            (t, f) => t with { Overlay = t.Overlay with { Opacity = f.Overlay.Opacity } }),
+        new("OverlayBackgroundColor", o => o.OverlayBackgroundColor is not null,
+            (s, o) => s with { Overlay = OverlayLayout.Valid(s.Overlay with { BackgroundColor = o.OverlayBackgroundColor! }) },
+            (o, s) => o with { OverlayBackgroundColor = s.Overlay.BackgroundColor },
+            (t, f) => t with { Overlay = t.Overlay with { BackgroundColor = f.Overlay.BackgroundColor } }),
+        new("OverlayTextColor", o => o.OverlayTextColor is not null,
+            (s, o) => s with { Overlay = OverlayLayout.Valid(s.Overlay with { TextColor = o.OverlayTextColor! }) },
+            (o, s) => o with { OverlayTextColor = s.Overlay.TextColor },
+            (t, f) => t with { Overlay = t.Overlay with { TextColor = f.Overlay.TextColor } }),
         new("ScreenshotFormat", o => o.ScreenshotFormat is not null,
             (s, o) => s with { Screenshots = s.Screenshots with { Format = o.ScreenshotFormat!.Value } },
             (o, s) => o with { ScreenshotFormat = s.Screenshots.Format },

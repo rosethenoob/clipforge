@@ -203,6 +203,9 @@ Two choices clean up your mic. **Reduce background noise** takes fans, hum and k
 **Only record the mic while I talk (noise gate)** keeps the mic silent between words, so breathing and room sound stay
 out. If the gate cuts off the start of quiet words, turn it off. Both apply right away and don't restart instant replay.
 
+The meters next to the volume sliders follow the sliders as you move them, before you save, so you can see how loud
+the game and your mic will be. A volume saved at 0% has nothing to measure until you save a higher one.
+
 In the **Editor**, each sound has [its own row](#editing-sound), so you can turn the mic down or mute it without
 touching the game. ClipForge never changes
 your Windows sound devices.
@@ -279,7 +282,7 @@ ClipForge. A recording with less than 3 seconds of sound is too short to judge, 
   - Full screen opens on the screen ClipForge is on. There, **Space** plays or pauses, **←/→** step a frame
     (hold Shift for 5 seconds), **M** mutes, and **F** or **Esc** leaves full screen.
 - Drag the line beside the clip details to make the player bigger or smaller.
-- **Trim** keeps part of a clip without opening the Editor. Play or scrub to where it should start and press **Start
+- **Quick Trim** keeps part of a clip without opening the Editor. Play or scrub to where it should start and press **Start
   here**, then do the same for **End here**, and press **Save trimmed copy**. The copy is saved next to the original,
   which stays as it was. Nothing is encoded again, so the quality is the same, but the copy can start up to a second
   before your Start.
@@ -691,7 +694,7 @@ to the list of screenshots, and asks first if you have unsaved changes.
 <!-- topic: E7FC | Profiles | Different settings for different games -->
 
 A profile gives one game its own settings, such as longer clips, 1440p, no mic, a different save shortcut, its
-own clip folder or its own input overlays.
+own clip folder, its own input overlays, or a different look for the status overlay.
 
 1. Open **Profiles** and press **New profile**. If ClipForge can see a game running, the profile starts from that
    game.
@@ -820,12 +823,16 @@ The overlay is a small status pill in a corner of the screen. It shows whether i
 your mic is on or muted, and it confirms saves. It never appears in your clips. It shows over windowed and
 borderless fullscreen games. Windows doesn't allow it over exclusive fullscreen, but the shortcuts still work
 there. If you play in exclusive fullscreen, turn on **Play a sound when a clip saves or the mic is muted** in
-**Settings > General**.
+**Settings > General**. **Test** next to the volume plays the save sound at that volume.
 
 Under **Settings > Overlay** you can choose what it shows and how it looks. Pick a corner, or drag the overlay to
-any spot on the small picture of your screen. The sliders set its size and how solid its background is, and you can
-pick its background and text colors. The picture uses the same colors and placement as the real overlay. With the status
-turned off, the overlay stays hidden until there's a message or a problem.
+any spot on the small picture of your screen; **Position** then says **Custom**. The sliders set its size and how solid its background is. For its
+background and text, click a color, type a hex code like `#1E1F24`, or open the color wheel next to the box.
+**Theme** uses the colors of your theme. The real overlay moves and changes as you go, so you can see it over your
+game before you press **Save settings**; **Undo changes** puts it back. With the status turned off, the overlay stays
+hidden until there's a message or a problem. A game profile can give a game its own overlay position (a corner, or **Custom** with
+sliders for across and down), size, background and colors. The real overlay shows those changes too, before you save
+the profile.
 
 <!-- group: ClipForge itself -->
 
@@ -842,7 +849,8 @@ those games.
 ### Your own theme
 
 1. Pick the theme that's closest to what you want and press **Make your own theme**.
-2. Give it a name and choose four colors. Type a hex code like `#FF7A33`, or select a color and use the sliders.
+2. Give it a name and choose four colors. Type a hex code like `#FF7A33`, open the color wheel next to it, or select a
+   color and use the sliders.
    - **Background** is behind everything. A light one makes the whole theme light.
    - **Primary** is for main buttons and whatever is selected.
    - **Secondary** is for sliders, progress bars and check boxes.

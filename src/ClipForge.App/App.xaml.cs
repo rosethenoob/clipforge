@@ -139,6 +139,7 @@ public partial class App : Application
 
         _overlay = new OverlayWindow();
         _overlay.ApplySettings(_services.Settings.Overlay);
+        _services.OverlayPreviewChanged += preview => _overlay.ApplySettings(preview ?? _services.Settings.Overlay);
         _actions.Feedback += feedback => Formatting.OnUi(() =>
             _overlay.ShowToast(feedback.Message, feedback.Kind, TimeSpan.FromSeconds(_services.Settings.Overlay.ToastSeconds)));
         _profiles = new ProfileSwitcher(_services, () => _actions.IsSaving || _actions.IsRecording);

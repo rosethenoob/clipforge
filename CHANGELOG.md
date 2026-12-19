@@ -3,6 +3,27 @@
 What changed in each version of ClipForge. The same text is on the **What's new** page in the app and on the
 [Releases page](https://github.com/rosethenoob/clipforge/releases).
 
+## 0.3.1 (2026-12-18)
+
+Fixes for the overlay settings, and color wheels.
+
+### New
+
+- Type a hex code for the overlay's background and text, or pick one from a color wheel. The wheel is also next to the
+  custom theme colors and the Editor's text and blur colors.
+- **Position** says **Custom** once you drag the overlay. Game profiles can set the overlay's position (with a Custom
+  spot), size, background and colors, and the overlay shows the changes while you make them.
+- **Test** next to the sound volume in **Settings > General** plays the save sound at that volume.
+- The Library's trim button is now called **Quick Trim**.
+
+### Fixed
+
+- The sound meters in Settings now follow the volume sliders before you save.
+- The real overlay now moves and changes while you edit it in Settings. **Undo changes** puts it back.
+- **Theme** colors on the overlay now match your theme instead of staying black.
+- The overlay preview now matches where the overlay really appears, close to the screen edge.
+- The overlay color lists were cut off.
+
 ## 0.3.0 (2026-12-18)
 
 Quick Trim, highlight reels, a look you can change for the overlay, and saving clips from a controller.

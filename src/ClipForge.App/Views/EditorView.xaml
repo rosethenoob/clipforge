@@ -1,5 +1,6 @@
 <UserControl x:Class="ClipForge.App.Views.EditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:views="clr-namespace:ClipForge.App.Views"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:editor="clr-namespace:ClipForge.App.Editor"
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
@@ -637,6 +638,7 @@
                                                 </ItemsControl>
                                                 <TextBox Text="{Binding BlurColor, UpdateSourceTrigger=LostFocus}" Width="72" Margin="4,0,0,0" FontFamily="{StaticResource MonoFont}"
                                                          AutomationProperties.Name="Blur color" ToolTip="Color as six hex digits, like 000000" />
+                                                <views:ColorWheelButton Hex="{Binding BlurColor}" WithHash="False" Margin="6,0,0,0" />
                                             </StackPanel>
                                         </StackPanel>
                                         <TextBlock Text="Time" Style="{StaticResource SectionTitle}" Margin="0,16,0,0" />
@@ -758,6 +760,7 @@
                                             </ItemsControl>
                                             <TextBox Text="{Binding TextColor, UpdateSourceTrigger=LostFocus}" Width="72" Margin="4,0,0,0" FontFamily="{StaticResource MonoFont}"
                                                      AutomationProperties.Name="Text color" ToolTip="Color as six hex digits, like FFD23F" />
+                                            <views:ColorWheelButton Hex="{Binding TextColor}" WithHash="False" Margin="6,0,0,0" />
                                         </StackPanel>
                                         <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding TextOutline, StringFormat='Outline: {0:0}'}" />
                                         <Slider Minimum="0" Maximum="25" Value="{Binding TextOutline}" SmallChange="1" LargeChange="4" AutomationProperties.Name="Outline thickness" />

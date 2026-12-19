@@ -96,7 +96,7 @@ public sealed class OverlayWindow : Window
         {
             // Nearly opaque by default: the text has to stay readable over snow and explosions.
             border.Background = plate;
-            border.BorderBrush = Palette.DefaultBrush("ControlBorder");
+            border.BorderBrush = Palette.Brush("ControlBorder");
             border.CornerRadius = (CornerRadius)FindResource("RadiusControl");
         }
         _status.Foreground = _toast.Foreground = text;
@@ -154,7 +154,7 @@ public sealed class OverlayWindow : Window
     private void ShowLive()
     {
         _statusIcon.Text = _live ? "\uEA3B" : "\uEA3A";
-        _statusIcon.Foreground = Palette.DefaultBrush(_live ? "Success" : "TextMuted");
+        _statusIcon.Foreground = Palette.Brush(_live ? "Success" : "TextMuted");
     }
 
     private void ShowToastKind()
@@ -167,7 +167,7 @@ public sealed class OverlayWindow : Window
             _ => ("\uE946", "TextMuted"),
         };
         _toastIcon.Text = glyph;
-        _toastIcon.Foreground = Palette.DefaultBrush(token);
+        _toastIcon.Foreground = Palette.Brush(token);
     }
 
     public void ShowToast(string text, ToastKind kind, TimeSpan duration)
@@ -196,13 +196,20 @@ public sealed class OverlayWindow : Window
 }
 
 /// <summary>The overlay's colors: the user's own, or the theme's, with the background as solid as they chose.</summary>
+/// <remarks>
+/// The theme's colors are the ones in use now (a panel's background and the text on it), so the overlay matches the
+/// app. Settings calls ApplyPalette again when the theme changes.
+/// </remarks>
 public static class OverlayBrushes
 {
+    /// <summary>The theme's panels, nearly opaque: the text has to stay readable over snow and explosions.</summary>
+    private const byte ThemeAlpha = 0xE6;
+
     public static Brush Plate(OverlaySettings settings)
     {
         Brush brush = OverlayLayout.TryParseColor(settings.BackgroundColor, out var r, out var g, out var b)
             ? new SolidColorBrush(Color.FromRgb(r, g, b))
-            : Palette.Brush("OverlayPlate").CloneCurrentValue();
+            : new SolidColorBrush(Palette.Color("SurfaceRaised") with { A = ThemeAlpha });
         // Opacity on the brush, not the panel, so the text stays fully visible.
         brush.Opacity *= settings.Opacity;
         brush.Freeze();
@@ -212,7 +219,7 @@ public static class OverlayBrushes
     public static Brush Text(OverlaySettings settings) =>
         OverlayLayout.TryParseColor(settings.TextColor, out var r, out var g, out var b)
             ? Frozen(new SolidColorBrush(Color.FromRgb(r, g, b)))
-            : Palette.Brush("ViewerText");
+            : Palette.Brush("Text");
 
     private static Brush Frozen(Brush brush)
     {

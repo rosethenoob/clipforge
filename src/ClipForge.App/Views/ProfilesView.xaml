@@ -143,6 +143,24 @@
                                                 <TextBlock Text="{Binding Label}" VerticalAlignment="Top" Margin="0,7,0,0" />
                                                 <StackPanel Grid.Column="1">
                                                     <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" DisplayMemberPath="Label" />
+                                                    <!-- "Custom" on the overlay position: where on the screen, in percent. -->
+                                                    <Grid Margin="0,6,0,0" MaxWidth="360" HorizontalAlignment="Left"
+                                                          Visibility="{Binding IsCustomSpot, Converter={StaticResource VisibleWhen}}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition />
+                                                            <RowDefinition />
+                                                        </Grid.RowDefinitions>
+                                                        <TextBlock Text="{Binding SpotAcross, StringFormat=Across: {0:0}%}" VerticalAlignment="Center" />
+                                                        <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding SpotAcross}" Width="220"
+                                                                IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Across" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Row="1" Text="{Binding SpotDown, StringFormat=Down: {0:0}%}" VerticalAlignment="Center" Margin="0,4,0,0" />
+                                                        <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding SpotDown}" Width="220" Margin="0,4,0,0"
+                                                                IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Down" VerticalAlignment="Center" />
+                                                    </Grid>
                                                     <TextBlock Text="{Binding Hint}" Style="{StaticResource Note}"
                                                                Visibility="{Binding Hint, Converter={StaticResource VisibleWhen}}" />
                                                 </StackPanel>

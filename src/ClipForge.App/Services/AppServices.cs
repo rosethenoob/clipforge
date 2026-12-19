@@ -98,6 +98,14 @@ public sealed class AppServices : IAsyncDisposable
     /// <summary>Raised on the UI thread after settings were saved and applied.</summary>
     public event Action? SettingsChanged;
 
+    /// <summary>
+    /// Settings shows the overlay as it's being changed, before Save. Null puts back the saved look. The overlay
+    /// window listens; nothing is written to disk.
+    /// </summary>
+    public event Action<Core.Settings.OverlaySettings?>? OverlayPreviewChanged;
+
+    public void PreviewOverlay(Core.Settings.OverlaySettings? settings) => OverlayPreviewChanged?.Invoke(settings);
+
     /// <summary>Raised (any thread) when library rows were added/changed/removed.</summary>
     public event Action? LibraryChanged;
 

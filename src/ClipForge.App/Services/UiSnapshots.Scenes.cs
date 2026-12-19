@@ -268,6 +268,21 @@ internal static partial class UiSnapshots
             scene.Report.Add("       says: " + string.Join(" | ", asked));
             profiles.OverlayChoice = ProfileOverlays.None;
             await scene.SnapAsync("21a-Profiles-unsaved").ConfigureAwait(true);
+        var place = profiles.Rows.First(r => r.Label == "Overlay position");
+        place.Selected = place.Options.First(o => o.Label == "Custom");
+        place.SpotAcross = 40;
+        place.SpotDown = 75;
+        scene.Check("a profile can put the overlay on a spot of its own", place.IsCustomSpot && place.Value == "custom:0.4,0.75"
+            && profiles.HasUnsavedChanges);
+        await Task.Delay(300).ConfigureAwait(true);
+        var overlayWindow = System.Windows.Application.Current.Windows.OfType<OverlayWindow>().FirstOrDefault();
+        var area = System.Windows.SystemParameters.WorkArea;
+        var spot = overlayWindow is null ? (0.0, 0.0)
+            : Core.Settings.OverlayLayout.Place(area.Left, area.Top, area.Width, area.Height, overlayWindow.ActualWidth, overlayWindow.ActualHeight, (0.4, 0.75));
+        scene.Check("the real overlay moves with Across and Down, before Save", overlayWindow is not null
+            && Math.Abs(overlayWindow.Left - spot.Item1) < 2 && Math.Abs(overlayWindow.Top - spot.Item2) < 2);
+        ScrollIntoView(scene.Window, "Overlay text color");
+        await scene.SnapAsync("21e-Profiles-overlay-rows").ConfigureAwait(true);
             if (FindChildren<System.Windows.Controls.TextBlock>(scene.Window).FirstOrDefault(t => t.Text == "Plugins" && FindAncestor<ProfilesView>(t) is not null) is { } title)
                 title.BringIntoView(new Rect(0, 0, 10, 300));
             await scene.SnapAsync("21b-Profiles-no-overlays").ConfigureAwait(true);

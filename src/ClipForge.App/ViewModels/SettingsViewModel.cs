@@ -12,11 +12,15 @@ using ClipForge.Core.Engine;
 using ClipForge.Core.Hotkeys;
 using ClipForge.Core.Library;
 using ClipForge.Core.Replay;
+using ClipForge.Core.Media;
 using ClipForge.Core.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace ClipForge.App.ViewModels;
+
+/// <summary>One entry in the overlay's Position drop-down; no corner means a dragged spot.</summary>
+public sealed record OverlayPositionChoice(string Label, OverlayCorner? Corner);
 
 public sealed record Option(string Label, string Value)
 {
@@ -281,27 +285,28 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     [ObservableProperty] private bool _screenshotToClipboard;
     [ObservableProperty] private bool _overlayEnabled;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverlayAnchor))]
+    [NotifyPropertyChangedFor(nameof(OverlayAnchor), nameof(OverlayPosition))]
     private OverlayCorner _overlayCorner;
     [ObservableProperty] private OverlaySize _overlaySize; // kept as it was; the slider sets OverlayScale
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OverlayScaleText), nameof(OverlayLook))]
     private double _overlayScale = 1.35;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverlayAnchor))]
+    [NotifyPropertyChangedFor(nameof(OverlayAnchor), nameof(OverlayPosition))]
     private double? _overlayPositionX;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverlayAnchor))]
+    [NotifyPropertyChangedFor(nameof(OverlayAnchor), nameof(OverlayPosition))]
     private double? _overlayPositionY;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OverlayOpacityText), nameof(OverlayLook))]
     private double _overlayOpacity = 1;
+    /// <summary>"#RRGGBB" as typed or picked; "" is the theme's color.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverlayLook))]
-    private ColorChoice? _overlayBackground;
+    [NotifyPropertyChangedFor(nameof(OverlayLook), nameof(OverlayColorProblem))]
+    private string _overlayBackgroundHex = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverlayLook))]
-    private ColorChoice? _overlayText;
+    [NotifyPropertyChangedFor(nameof(OverlayLook), nameof(OverlayColorProblem))]
+    private string _overlayTextHex = "";
     [ObservableProperty] private bool _overlayShowStatus;
     [ObservableProperty] private bool _overlayShowMic;
     [ObservableProperty] private bool _overlayShowWarnings;
@@ -334,6 +339,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     [ObservableProperty] private bool _simpleLayout;
     [ObservableProperty] private bool _playSounds;
     [ObservableProperty] private double _soundVolume;
+
+    /// <summary>Plays the clip-saved sound (whichever is picked for it) at the slider's volume, saved or not.</summary>
+    [RelayCommand]
+    private void TestSound() =>
+        _services.Sounds.Play(SoundEvent.ClipSaved, Sounds.FirstOrDefault(s => s.Event == SoundEvent.ClipSaved)?.Value ?? SoundSettings.BuiltIn, (int)SoundVolume);
 
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private string _memoryEstimate = "";
@@ -416,6 +426,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             MarkDirty();
         if (e.PropertyName?.StartsWith("Hotkey", StringComparison.Ordinal) == true)
             OnPropertyChanged(nameof(ShortcutWarnings));
+        if (_loadingDepth == 0 && e.PropertyName is { } changed && OverlayLive.Contains(changed))
+            _services.PreviewOverlay(OverlayFrom(_services.Settings.Overlay));
+        // The meters follow the volume sliders before they're saved.
+        if (e.PropertyName is nameof(DesktopVolume) or nameof(MicVolume) && _lastLevels is { } levels)
+            OnLevels(levels);
     }
 
     private void MarkDirty()
@@ -458,9 +473,58 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     ];
     public IReadOnlyList<ScreenshotFormat> ScreenshotFormats { get; } = Enum.GetValues<ScreenshotFormat>();
     public IReadOnlyList<OverlayCorner> OverlayCorners { get; } = Enum.GetValues<OverlayCorner>();
+
+    /// <summary>The Position drop-down: the four corners, then Custom for a dragged spot.</summary>
+    public IReadOnlyList<OverlayPositionChoice> OverlayPositions { get; } =
+    [
+        new("Top left", OverlayCorner.TopLeft), new("Top right", OverlayCorner.TopRight),
+        new("Bottom left", OverlayCorner.BottomLeft), new("Bottom right", OverlayCorner.BottomRight),
+        new("Custom", null),
+    ];
+
+    /// <summary>
+    /// A dragged spot shows as Custom. Picking a corner moves the overlay there; picking Custom keeps it where it is
+    /// and lets it be dragged.
+    /// </summary>
+    public OverlayPositionChoice OverlayPosition
+    {
+        get => OverlayPositionX is null ? OverlayPositions.First(p => p.Corner == OverlayCorner) : OverlayPositions[^1];
+        set
+        {
+            if (value.Corner is { } corner)
+            {
+                OverlayCorner = corner;
+                OverlayPositionX = OverlayPositionY = null; // also when it's the same corner
+            }
+            else if (OverlayPositionX is null)
+            {
+                var (x, y) = OverlayAnchor;
+                SetOverlayPosition(x, y);
+            }
+        }
+    }
     public IReadOnlyList<OverlaySize> OverlaySizes { get; } = Enum.GetValues<OverlaySize>();
-    public IReadOnlyList<ColorChoice> OverlayBackgrounds { get; } = ColorChoice.Backgrounds;
-    public IReadOnlyList<ColorChoice> OverlayTextColors { get; } = ColorChoice.Texts;
+    /// <summary>Quick picks next to the hex box. The theme's color is its own button, so it's left out here.</summary>
+    public IReadOnlyList<ColorChoice> OverlayBackgrounds { get; } = [.. ColorChoice.Backgrounds.Where(c => c.Hex.Length > 0)];
+    public IReadOnlyList<ColorChoice> OverlayTextColors { get; } = [.. ColorChoice.Texts.Where(c => c.Hex.Length > 0)];
+
+    [RelayCommand]
+    private void SetOverlayBackground(string? hex) => OverlayBackgroundHex = hex ?? "";
+
+    [RelayCommand]
+    private void SetOverlayText(string? hex) => OverlayTextHex = hex ?? "";
+
+    /// <summary>A color that can't be read is shown as the theme's until it's fixed, and saved that way.</summary>
+    public string OverlayColorProblem =>
+        Unreadable(OverlayBackgroundHex) || Unreadable(OverlayTextHex)
+            ? "Type a color as a hex code, like #1E1F24, or press Theme to use your theme's colors."
+            : "";
+
+    private static bool Unreadable(string hex) => hex.Trim().Length > 0 && !OverlayLayout.TryParseColor(hex, out _, out _, out _);
+
+    /// <summary>"#RRGGBB" for a color that can be read, otherwise "" (the theme's).</summary>
+    private static string UsableColor(string hex) =>
+        OverlayLayout.TryParseColor(hex, out var r, out var g, out var b) ? $"#{r:X2}{g:X2}{b:X2}" : "";
     public string OverlayScaleText => $"Size: {OverlayScale / 1.35:P0}";
     public string OverlayOpacityText => $"Background: {OverlayOpacity:P0} solid";
 
@@ -468,8 +532,25 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     public OverlaySettings OverlayLook => new()
     {
         Corner = OverlayCorner, Scale = OverlayScale, PositionX = OverlayPositionX, PositionY = OverlayPositionY,
-        Opacity = OverlayOpacity, BackgroundColor = OverlayBackground?.Hex ?? "", TextColor = OverlayText?.Hex ?? "",
+        Opacity = OverlayOpacity, BackgroundColor = UsableColor(OverlayBackgroundHex), TextColor = UsableColor(OverlayTextHex),
     };
+
+    /// <summary>Every overlay setting as it is on this page, saved or not.</summary>
+    private OverlaySettings OverlayFrom(OverlaySettings baseline) => baseline with
+    {
+        Enabled = OverlayEnabled, Corner = OverlayCorner, Size = OverlaySize, ShowStatus = OverlayShowStatus,
+        Scale = Math.Round(OverlayScale, 2), PositionX = OverlayPositionX, PositionY = OverlayPositionY, Opacity = Math.Round(OverlayOpacity, 2),
+        BackgroundColor = UsableColor(OverlayBackgroundHex), TextColor = UsableColor(OverlayTextHex),
+        ShowMic = OverlayShowMic, ShowWarnings = OverlayShowWarnings, ShowToasts = OverlayShowToasts, ShowFps = OverlayShowFps,
+    };
+
+    // The real overlay follows this page while it's being changed. Nothing is saved: Save keeps it, Undo changes or
+    // leaving without saving loads the saved settings again, which puts the overlay back (see Load).
+    private static readonly HashSet<string> OverlayLive =
+    [
+        nameof(OverlayLook), nameof(OverlayAnchor), nameof(OverlayEnabled), nameof(OverlayShowStatus), nameof(OverlayShowMic),
+        nameof(OverlayShowWarnings), nameof(OverlayShowToasts), nameof(OverlayShowFps),
+    ];
 
     public (double X, double Y) OverlayAnchor => OverlayLayout.AnchorOf(OverlayLook);
 
@@ -686,14 +767,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     // Meters show the devices currently in use (the saved settings), which
     // is what tells the user whether the clip will have sound.
+    private AudioLevels? _lastLevels;
+
     private void OnLevels(AudioLevels? levels)
     {
         if (levels is null)
             return;
-        GameLevel = ToMeter(levels.GameDb);
-        MicLevel = ToMeter(levels.MicDb);
-        GameLevelText = levels.GameDb < SilenceMonitor.ThresholdDb ? "No sound right now" : "Sound coming through";
-        MicLevelText = levels.MicDb < SilenceMonitor.ThresholdDb ? "No sound right now" : "Sound coming through";
+        _lastLevels = levels;
+        var gameDb = MeterLevel.AtSlider(levels.GameDb, _services.Settings.Audio.Desktop.Volume, DesktopVolume);
+        var micDb = MeterLevel.AtSlider(levels.MicDb, _services.Settings.Audio.Microphone.Volume, MicVolume);
+        GameLevel = ToMeter(gameDb);
+        MicLevel = ToMeter(micDb);
+        GameLevelText = gameDb < SilenceMonitor.ThresholdDb ? "No sound right now" : "Sound coming through";
+        MicLevelText = micDb < SilenceMonitor.ThresholdDb ? "No sound right now" : "Sound coming through";
     }
 
     // -60..0 dBFS mapped linearly onto the bar; quieter reads as empty.
@@ -764,8 +850,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             OverlayPositionX = s.Overlay.PositionX;
             OverlayPositionY = s.Overlay.PositionY;
             OverlayOpacity = s.Overlay.Opacity;
-            OverlayBackground = ColorChoice.Find(ColorChoice.Backgrounds, s.Overlay.BackgroundColor);
-            OverlayText = ColorChoice.Find(ColorChoice.Texts, s.Overlay.TextColor);
+            OverlayBackgroundHex = s.Overlay.BackgroundColor;
+            OverlayTextHex = s.Overlay.TextColor;
             OverlayShowStatus = s.Overlay.ShowStatus;
             OverlayShowMic = s.Overlay.ShowMic;
             OverlayShowWarnings = s.Overlay.ShowWarnings;
@@ -800,6 +886,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
         UpdateEstimate();
         HasUnsavedChanges = false;
+        _services.PreviewOverlay(null); // back to the saved look
     }
 
     /// <summary>The user's current (possibly unsaved) picks, by value, so refilled lists can restore them.</summary>
@@ -1178,13 +1265,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 Language = TranscriptionLanguage?.Value ?? "auto",
                 Source = TranscriptionSource,
             },
-            Overlay = s.Overlay with
-            {
-                Enabled = OverlayEnabled, Corner = OverlayCorner, Size = OverlaySize, ShowStatus = OverlayShowStatus,
-                Scale = Math.Round(OverlayScale, 2), PositionX = OverlayPositionX, PositionY = OverlayPositionY, Opacity = Math.Round(OverlayOpacity, 2),
-                BackgroundColor = OverlayBackground?.Hex ?? "", TextColor = OverlayText?.Hex ?? "",
-                ShowMic = OverlayShowMic, ShowWarnings = OverlayShowWarnings, ShowToasts = OverlayShowToasts, ShowFps = OverlayShowFps,
-            },
+            Overlay = OverlayFrom(s.Overlay),
             General = s.General with
             {
                 MinimizeToTray = MinimizeToTray,

@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
 using ClipForge.App.Editor;
 using ClipForge.App.ViewModels;
 using ClipForge.Core.Editing;
@@ -167,13 +169,52 @@ internal static partial class UiSnapshots
         settings.SetOverlayPosition(0.3, 0.7);
         settings.OverlayScale = 2.0;
         settings.OverlayOpacity = 0.6;
-        settings.OverlayBackground = settings.OverlayBackgrounds.First(c => c.Label == "Navy");
-        settings.OverlayText = settings.OverlayTextColors.First(c => c.Label == "Yellow");
-        await scene.SnapAsync("41l-Settings-overlay-look").ConfigureAwait(true);
+        settings.OverlayBackgroundHex = "#0F1C3A";
+        settings.OverlayTextHex = "ffd84a"; // no #, lowercase: still read
         scene.Check("a dragged position is kept apart from the corner", settings.OverlayLook is { PositionX: 0.3, PositionY: 0.7 });
+        scene.Check("and Position says Custom", settings.OverlayPosition.Corner is null && settings.OverlayPosition.Label == "Custom");
+        settings.OverlayPosition = settings.OverlayPositions[0];
+        scene.Check("picking a corner in Position moves it back to the corner", settings.OverlayLook is { PositionX: null, Corner: Core.Settings.OverlayCorner.TopLeft });
+        settings.OverlayPosition = settings.OverlayPositions[^1];
+        scene.Check("picking Custom keeps it where it was", settings.OverlayLook.PositionX is not null);
+        settings.SetOverlayPosition(0.3, 0.7);
         settings.OverlayCorner = settings.OverlayCorner == Core.Settings.OverlayCorner.TopLeft ? Core.Settings.OverlayCorner.BottomRight : Core.Settings.OverlayCorner.TopLeft;
         scene.Check("picking a corner drops the dragged position", settings.OverlayLook is { PositionX: null, PositionY: null });
+
+        // The real overlay follows the page before Save, and goes back with Undo changes.
+        var overlayWindow = Application.Current.Windows.OfType<OverlayWindow>().FirstOrDefault();
+        settings.SetOverlayPosition(0.5, 0.5);
+        await Task.Delay(300).ConfigureAwait(true);
+        var area = SystemParameters.WorkArea;
+        var middle = overlayWindow is null ? (0.0, 0.0) : Core.Settings.OverlayLayout.Place(area.Left, area.Top, area.Width, area.Height, overlayWindow.ActualWidth, overlayWindow.ActualHeight, (0.5, 0.5));
+        scene.Check("the overlay moves while it's dragged, before Save", overlayWindow is not null
+            && Math.Abs(overlayWindow.Left - middle.Item1) < 2 && Math.Abs(overlayWindow.Top - middle.Item2) < 2 && settings.HasUnsavedChanges);
+        scene.Check("and nothing is saved", scene.Services.GlobalSettings.Overlay.PositionX is not 0.5);
+        settings.OverlayBackgroundHex = "";
+        var plate = overlayWindow is null ? null : FindChildren<System.Windows.Controls.Border>(overlayWindow).FirstOrDefault(b => b.Padding.Left == 12)?.Background as SolidColorBrush;
+        var themed = Themes.Palette.Color("SurfaceRaised");
+        scene.Check($"Theme uses the theme's own panel color ({plate?.Color} vs {themed})", plate is { } p && p.Color.R == themed.R && p.Color.G == themed.G && p.Color.B == themed.B);
+        settings.OverlayBackgroundHex = "#12";
+        scene.Check("a half-typed color is pointed out", settings.OverlayColorProblem.Length > 0 && settings.OverlayLook.BackgroundColor == "");
+        settings.OverlayBackgroundHex = "#0F1C3A";
+
+        // The color wheel: open it, pick, and the hex box follows.
+        var wheel = FindChildren<Views.ColorWheelButton>(scene.Window).First(w => w.IsVisible);
+        wheel.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await Task.Delay(400).ConfigureAwait(true);
+        var popup = (wheel.GetType().GetField("_popup", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(wheel) as System.Windows.Controls.Primitives.Popup)!;
+        scene.Check("the wheel opens on the current color", popup.IsOpen);
+        if (popup.Child is FrameworkElement frame)
+            SaveElement(frame, null, System.IO.Path.Combine(scene.Directory, "41n-Color-wheel.png"));
+        popup.IsOpen = false;
+        ScrollIntoView(scene.Window, "Background color");
+        await scene.SnapAsync("41l-Settings-overlay-look").ConfigureAwait(true);
+
         settings.RevertCommand.Execute(null);
+        await Task.Delay(300).ConfigureAwait(true);
+        var saved = scene.Services.Settings.Overlay;
+        var back = overlayWindow is null ? (0.0, 0.0) : Core.Settings.OverlayLayout.Place(area.Left, area.Top, area.Width, area.Height, overlayWindow.ActualWidth, overlayWindow.ActualHeight, Core.Settings.OverlayLayout.AnchorOf(saved));
+        scene.Check("Undo changes puts the overlay back", overlayWindow is not null && Math.Abs(overlayWindow.Left - back.Item1) < 2 && Math.Abs(overlayWindow.Top - back.Item2) < 2);
 
         // The controller save shortcut. No controller is pressed here: the box times out and keeps what was set.
         ScrollIntoView(scene.Window, "Save clip with a controller");

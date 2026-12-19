@@ -35,9 +35,17 @@ public sealed partial class ProfileSettingRow : ObservableObject
     private readonly Func<AppSettings, string> _describeDefault;
     private readonly IReadOnlyList<Option> _choices;
 
+    /// <summary>The value of the "Custom" choice on a row with a spot of its own; <see cref="Value"/> adds the spot.</summary>
+    public const string CustomSpot = "custom";
+
+    private readonly Func<AppSettings, (double X, double Y)>? _spotOf;
+    private bool _loading;
+
     public ProfileSettingRow(string group, string label, Func<AppSettings, string> describeDefault, IReadOnlyList<Option> choices,
-        Func<ProfileOverrides, string> read, Func<ProfileOverrides, string, ProfileOverrides> write, string hint = "")
+        Func<ProfileOverrides, string> read, Func<ProfileOverrides, string, ProfileOverrides> write, string hint = "",
+        Func<AppSettings, (double X, double Y)>? spotOf = null)
     {
+        _spotOf = spotOf;
         Group = group;
         Label = label;
         Hint = hint;
@@ -59,11 +67,64 @@ public sealed partial class ProfileSettingRow : ObservableObject
 
     public event Action? Changed;
 
-    partial void OnSelectedChanged(Option? value) => Changed?.Invoke();
+    // Across and down, in percent of the screen, for the "Custom" choice.
+    [ObservableProperty] private double _spotAcross;
+    [ObservableProperty] private double _spotDown;
+
+    /// <summary>True when "Custom" is picked, which shows the Across and Down sliders.</summary>
+    public bool IsCustomSpot => _spotOf is not null && Selected?.Value == CustomSpot;
+
+    partial void OnSelectedChanged(Option? value)
+    {
+        OnPropertyChanged(nameof(IsCustomSpot));
+        if (!_loading)
+            Changed?.Invoke();
+    }
+
+    partial void OnSpotAcrossChanged(double value) => SpotChanged();
+    partial void OnSpotDownChanged(double value) => SpotChanged();
+
+    private void SpotChanged()
+    {
+        if (!_loading && IsCustomSpot)
+            Changed?.Invoke();
+    }
+
+    /// <summary>"custom:0.3,0.7": a spot of the row's own, 0 to 1 across and down.</summary>
+    public static string SpotValue(double x, double y) =>
+        FormattableString.Invariant($"{CustomSpot}:{Math.Round(x, 3)},{Math.Round(y, 3)}");
+
+    public static bool TryParseSpot(string value, out double x, out double y)
+    {
+        x = y = 0;
+        if (!value.StartsWith(CustomSpot + ":", StringComparison.Ordinal))
+            return false;
+        var parts = value[(CustomSpot.Length + 1)..].Split(',');
+        return parts.Length == 2
+            && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x)
+            && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out y);
+    }
 
     /// <summary>Rebuilds the options for <paramref name="defaults"/> and selects <paramref name="value"/>.</summary>
     public void Load(AppSettings defaults, string value, IEnumerable<Option>? extraChoices = null)
     {
+        _loading = true;
+        try { LoadChoices(defaults, value, extraChoices); }
+        finally { _loading = false; }
+        Changed?.Invoke();
+    }
+
+    private void LoadChoices(AppSettings defaults, string value, IEnumerable<Option>? extraChoices)
+    {
+        if (_spotOf is not null)
+        {
+            // A spot of its own picks "Custom" and sets the sliders; otherwise they start where the overlay is now.
+            var (x, y) = TryParseSpot(value, out var px, out var py) ? (px, py) : _spotOf(defaults);
+            SpotAcross = Math.Round(Math.Clamp(x, 0, 1) * 100);
+            SpotDown = Math.Round(Math.Clamp(y, 0, 1) * 100);
+            if (value.StartsWith(CustomSpot + ":", StringComparison.Ordinal))
+                value = CustomSpot;
+        }
         Options.Clear();
         Options.Add(new Option($"Default ({_describeDefault(defaults)})", ""));
         foreach (var choice in extraChoices ?? _choices)
@@ -75,7 +136,7 @@ public sealed partial class ProfileSettingRow : ObservableObject
         Selected = Options.First(o => o.Value == value);
     }
 
-    public string Value => Selected?.Value ?? "";
+    public string Value => IsCustomSpot ? SpotValue(SpotAcross / 100, SpotDown / 100) : Selected?.Value ?? "";
 }
 
 /// <summary>
@@ -121,6 +182,8 @@ public sealed partial class ProfilesViewModel : ObservableObject, IUnsavedChange
             row.StartsGroup = row.Group != lastGroup;
             lastGroup = row.Group;
             row.Changed += MarkDirty;
+            if (row.Group == "Overlay")
+                row.Changed += PreviewOverlay;
         }
         Executables.CollectionChanged += (_, _) => MarkDirty();
         services.SettingsChanged += () => Formatting.OnUi(Refresh);
@@ -361,6 +424,22 @@ public sealed partial class ProfilesViewModel : ObservableObject, IUnsavedChange
         {
             _loading = false;
         }
+        // A new form, Undo changes, Save, or leaving without saving: the overlay goes back to how it really is.
+        _services.PreviewOverlay(null);
+    }
+
+    /// <summary>
+    /// Shows the profile's overlay look on the real overlay while its rows are edited, before Save, so a Custom spot
+    /// can be placed by eye. Nothing is saved; edits that end up as saved show the overlay as it really is.
+    /// </summary>
+    private void PreviewOverlay()
+    {
+        if (_loading || Selected is null)
+            return;
+        var profile = Build();
+        _services.PreviewOverlay(profile.Overrides == Selected.Profile.Overrides
+            ? null
+            : ProfileResolver.Apply(_services.GlobalSettings, profile).Overlay);
     }
 
     /// <summary>The profile as the form shows it.</summary>
@@ -653,6 +732,24 @@ public sealed partial class ProfilesViewModel : ObservableObject, IUnsavedChange
 
     private static Option[] Volumes() => [.. VolumeSteps.Select(v => new Option(Percent(v), Num(v)))];
 
+    private const double UsualOverlayScale = 1.35;
+    private static readonly double[] OverlaySizeSteps = [0.6, 0.75, 1.0, 1.25, 1.5, 1.85];
+    private static readonly double[] OverlayOpacitySteps = [0.3, 0.5, 0.7, 0.85, 1.0];
+    // "" already means "not set" in these rows, so the theme's own color travels as this word.
+    private const string ThemeColor = "theme";
+
+    private static Option[] ColorOptions(IReadOnlyList<ColorChoice> choices) =>
+        [.. choices.Select(c => new Option(c.Label, c.Hex.Length == 0 ? ThemeColor : c.Hex))];
+
+    private static string ColorName(IReadOnlyList<ColorChoice> choices, string hex)
+    {
+        var choice = ColorChoice.Find(choices, hex);
+        return choice.Label == "Custom" ? hex.ToUpperInvariant() : choice.Label.ToLowerInvariant();
+    }
+
+    private static string ColorValue(string? hex) => hex switch { null => "", "" => ThemeColor, _ => hex };
+    private static string? ParseColor(string value) => value switch { "" => null, ThemeColor => "", _ => value };
+
     private static IReadOnlyList<ProfileSettingRow> BuildRows()
     {
         static T? ParseEnum<T>(string v) where T : struct, Enum => Enum.TryParse<T>(v, out var e) ? e : null;
@@ -726,9 +823,26 @@ public sealed partial class ProfilesViewModel : ObservableObject, IUnsavedChange
             new("Overlay", "Overlay", s => s.Overlay.Enabled ? "shown" : "hidden",
                 [new("Shown", "on"), new("Hidden", "off")],
                 o => OnOff(o.OverlayEnabled), (o, v) => o with { OverlayEnabled = ParseOnOff(v) }),
-            new("Overlay", "Overlay corner", s => Corner(s.Overlay.Corner),
-                [.. Enum.GetValues<OverlayCorner>().Select(c => new Option(Corner(c), c.ToString()))],
-                o => o.OverlayCorner?.ToString() ?? "", (o, v) => o with { OverlayCorner = ParseEnum<OverlayCorner>(v) }),
+            new("Overlay", "Overlay position", s => s.Overlay.PositionX is null ? Corner(s.Overlay.Corner) : "Custom",
+                [.. Enum.GetValues<OverlayCorner>().Select(c => new Option(Corner(c), c.ToString())), new("Custom", ProfileSettingRow.CustomSpot)],
+                o => o.OverlayPositionX is { } x ? ProfileSettingRow.SpotValue(x, o.OverlayPositionY ?? 0.5) : o.OverlayCorner?.ToString() ?? "",
+                (o, v) => ProfileSettingRow.TryParseSpot(v, out var x, out var y)
+                    ? o with { OverlayCorner = null, OverlayPositionX = Math.Clamp(x, 0, 1), OverlayPositionY = Math.Clamp(y, 0, 1) }
+                    : o with { OverlayCorner = ParseEnum<OverlayCorner>(v), OverlayPositionX = null, OverlayPositionY = null },
+                spotOf: s => OverlayLayout.AnchorOf(s.Overlay)),
+            // Same scale as the Size slider in Settings, where 100% is the usual size.
+            new("Overlay", "Overlay size", s => $"{OverlayLayout.ScaleOf(s.Overlay) / UsualOverlayScale:P0}",
+                [.. OverlaySizeSteps.Select(p => new Option($"{p:P0}", Num(Math.Round(p * UsualOverlayScale, 3))))],
+                o => o.OverlayScale is { } v ? Num(v) : "", (o, v) => o with { OverlayScale = ParseDouble(v) }),
+            new("Overlay", "Overlay background", s => $"{s.Overlay.Opacity:P0} solid",
+                [.. OverlayOpacitySteps.Select(p => new Option($"{p:P0} solid", Num(p)))],
+                o => o.OverlayOpacity is { } v ? Num(v) : "", (o, v) => o with { OverlayOpacity = ParseDouble(v) }),
+            new("Overlay", "Overlay background color", s => ColorName(ColorChoice.Backgrounds, s.Overlay.BackgroundColor),
+                ColorOptions(ColorChoice.Backgrounds),
+                o => ColorValue(o.OverlayBackgroundColor), (o, v) => o with { OverlayBackgroundColor = ParseColor(v) }),
+            new("Overlay", "Overlay text color", s => ColorName(ColorChoice.Texts, s.Overlay.TextColor),
+                ColorOptions(ColorChoice.Texts),
+                o => ColorValue(o.OverlayTextColor), (o, v) => o with { OverlayTextColor = ParseColor(v) }),
         ];
     }
 
