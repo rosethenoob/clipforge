@@ -146,7 +146,7 @@ public sealed partial class EditorViewModel
             {
                 Apply(fresh.Count == 1 ? "add a file" : "add files", project with { Media = [.. project.Media, .. fresh] });
                 foreach (var media in fresh.Where(m => m.Kind == MediaKind.Video))
-                    Playable.TryGet(media.Path, media.AudioTracks);
+                    PreparePlayback(media);
             }
         }
         Message = skipped.Count == 0 ? "" : $"Couldn't add {string.Join(", ", skipped)}. ClipForge can use video, pictures, GIFs and sound files.";
@@ -177,7 +177,7 @@ public sealed partial class EditorViewModel
         var slot = NearestCutSlot();
         var result = TimelineEdits.Insert(withMedia.Timeline, [media], slot);
         Apply("add a clip", withMedia with { Timeline = result.Timeline });
-        Playable.TryGet(media.Path, media.AudioTracks);
+        PreparePlayback(media);
         _ = ReadTrackNamesAsync(project.Id);
         if (result.ClipId is not null)
             SelectedIds = [result.ClipId];

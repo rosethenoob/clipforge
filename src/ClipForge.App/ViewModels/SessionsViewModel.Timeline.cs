@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClipForge.App.Services;
 using ClipForge.Core.Library;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -67,11 +68,13 @@ public sealed partial class SessionsViewModel
                 PreviewCommand.Execute(suggestion);
                 break;
             case TimelineKind.Clip when _sessionClips.FirstOrDefault(c => c.Id == entry.Id) is { } clip:
-                _previewVersion++;
+                NewPreview();
                 PlaysWholeRecording(false);
                 PreviewBookmark = null;
+                PreviewPath = null;
                 PreviewStatus = System.IO.File.Exists(clip.FilePath) ? "" : "This clip was deleted or moved.";
-                PreviewPath = PreviewStatus.Length == 0 ? clip.FilePath : null;
+                if (PreviewStatus.Length == 0) // one track: the file itself, unless Windows can't play it
+                    _ = PreviewLoader.LoadAsync(new PlaybackRequest(clip.FilePath, clip.VideoCodec, AudioTracks: 1, clip.DurationSeconds));
                 PreviewTitle = $"{Formatting.Duration(Math.Max(1, entry.Start))}  {clip.Title}  ·  Saved during this session";
                 break;
             case TimelineKind.Screenshot when _sessionClips.FirstOrDefault(c => c.Id == entry.Id) is { } shot:

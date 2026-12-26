@@ -80,9 +80,9 @@ Then follow [docs/BUILD.md](docs/BUILD.md). Skip `sync-input-overlay.ps1`, becau
 
 ## License
 
-ClipForge is licensed under the [GNU GPL](LICENSE), version 2 or later. The capture engine contains code from Input Overlay,
-which is GPL version 2 only, so `clipforge-engine.exe` is too. [docs/LICENSES.md](docs/LICENSES.md) lists every component
-and its license.
+The ClipForge you download is licensed under the [GNU GPL, version 3](LICENSE), because some of the libraries in it need that version.
+ClipForge's own source code is under the GPL, [version 2](LICENSE-GPL-2.0.txt) or, at your option, any later version.
+[docs/LICENSES.md](docs/LICENSES.md) lists every component and its license.
 
 ClipForge isn't made by or connected to the OBS Project.
 

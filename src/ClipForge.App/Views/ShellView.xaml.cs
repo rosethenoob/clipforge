@@ -57,6 +57,9 @@ public partial class ShellView : UserControl
         ChangelogButton.Visibility = compact && Navigation.ActualHeight < AllItemsFitFrom ? Visibility.Collapsed : Visibility.Visible;
         CreditsButton.Visibility = compact && Navigation.ActualHeight < MostItemsFitFrom ? Visibility.Collapsed : Visibility.Visible;
         VersionButton.Content = compact ? Version : "Version " + Version;
+#if DEBUG
+        VersionButton.Content = compact ? "Test" : "Test build of " + Version; // it has the number of the last release until the next one
+#endif
         VersionButton.Padding = new Thickness(compact ? 8 : 12, 0, 0, 0);
         StatusLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }

@@ -2,12 +2,14 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using ClipForge.App.Editor;
+using ClipForge.App.Services;
 using ClipForge.App.ViewModels;
 using ClipForge.Core.Editing;
 
@@ -54,6 +56,8 @@ public partial class EditorView : UserControl
     /// <summary>True while playback itself moves the playhead (so the change isn't treated as a seek).</summary>
     private bool _driving;
     private bool _hadProject;
+    /// <summary>The conversion shown over the picture, if any.</summary>
+    private PlaybackLoader? _conversion;
 
     public EditorView()
     {
@@ -96,7 +100,10 @@ public partial class EditorView : UserControl
             _vm.FocusCaptionRequested -= OnFocusCaptionRequested;
         }
         if (_vm is not null)
+        {
             _vm.Playable.Ready -= OnPlayableReady;
+            _vm.ConversionChanged -= OnConversionChanged;
+        }
         _lanes?.Close();
         _lanes = null;
         _vm = vm;
@@ -104,6 +111,7 @@ public partial class EditorView : UserControl
             return;
         _lanes = new LanePlayback(_vm.Playable);
         _vm.Playable.Ready += OnPlayableReady;
+        _vm.ConversionChanged += OnConversionChanged;
         _vm.PropertyChanged += OnViewModelChanged;
         _vm.TimelineChanged += OnTimelineChanged;
         _vm.InspectRequested += OnInspectRequested;
@@ -224,6 +232,7 @@ public partial class EditorView : UserControl
         _clipIndex = index;
         LayoutFrame();
         ApplyAudio(clip);
+        ShowConversion(null);
         var position = TimeSpan.FromTicks(sourceTime * 10); // µs → 100 ns
 
         if (media is null || !File.Exists(media.Path))
@@ -244,7 +253,18 @@ public partial class EditorView : UserControl
         }
         // Multi-track clips play from a one-track copy, or Windows plays them silently
         // (see PlayableMedia). Until the copy exists the original plays without sound.
-        var source = vm.Playable.TryGet(media.Path, media.AudioTracks) ?? media.Path;
+        var conversion = vm.ConversionFor(media);
+        if (conversion is { File: null })
+        {
+            // Without a loaded file the playhead runs on the wall clock, so the rest of the edit still plays.
+            Player.Source = null;
+            _loadedPath = null;
+            _loadedSource = null;
+            _opening = false;
+            ShowConversion(conversion);
+            return;
+        }
+        var source = conversion?.File ?? vm.Playable.TryGet(media.Path, media.AudioTracks) ?? media.Path;
         if (!string.Equals(_loadedSource, source, StringComparison.OrdinalIgnoreCase))
         {
             _loadedPath = media.Path;
@@ -274,6 +294,40 @@ public partial class EditorView : UserControl
         ShowFrameAt(_vm.Playhead);
     });
 
+    /// <summary>The conversion of a clip that Windows can't play got further. Only matters while it's under the playhead.</summary>
+    private void OnConversionChanged(string path)
+    {
+        if (_vm?.Project is null || _clipIndex < 0 || _clipIndex >= _vm.Timeline.Clips.Count
+            || _vm.MediaFor(_vm.Timeline.Clips[_clipIndex]) is not { } media || !string.Equals(media.Path, path, StringComparison.OrdinalIgnoreCase)
+            || _vm.ConversionFor(media) is not { } conversion)
+            return;
+        if (conversion.File is null)
+            ShowConversion(conversion);
+        else if (!string.Equals(_loadedSource, conversion.File, StringComparison.OrdinalIgnoreCase))
+            ShowFrameAt(_vm.Playhead);
+    }
+
+    private void ShowConversion(PlaybackLoader? conversion)
+    {
+        _conversion = conversion;
+        ConvertPanel.Visibility = conversion is null ? Visibility.Collapsed : Visibility.Visible;
+        if (conversion is null)
+        {
+            ConvertBar.IsIndeterminate = false;
+            return;
+        }
+        PlayerMessage.Text = "";
+        ConvertText.Text = conversion.Message;
+        var busy = conversion.Step == PlaybackStep.Converting;
+        ConvertBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        ConvertBar.IsIndeterminate = busy && conversion.Progress <= 0;
+        ConvertBar.Value = conversion.Progress;
+        ConvertButton.Content = conversion.ActionText;
+        ConvertButton.Visibility = conversion.ActionText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnConvertClick(object sender, RoutedEventArgs e) => _ = _conversion?.ActAsync();
+
     private void OnMediaOpened(object sender, RoutedEventArgs e)
     {
         _opening = false;
@@ -292,7 +346,22 @@ public partial class EditorView : UserControl
     private void OnMediaFailed(object? sender, ExceptionRoutedEventArgs e)
     {
         _opening = false;
-        PlayerMessage.Text = "Windows can't preview this video, but you can still edit and export it.";
+        var error = $"0x{e.ErrorException?.HResult:X8} {e.ErrorException?.Message}";
+        if (_vm is { } vm && _loadedPath is { } path && _loadedSource is { } source && vm.Project?.Media.FirstOrDefault(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase)) is { } media)
+        {
+            // Later: changing the source from inside its own failure event leaves the MediaElement stuck.
+            Dispatcher.BeginInvoke(() =>
+            {
+                vm.PlaybackFailed(media, source, error);
+                if (ReferenceEquals(vm, _vm) && vm.Project is not null && string.Equals(_loadedSource, source, StringComparison.OrdinalIgnoreCase))
+                {
+                    _loadedSource = null;
+                    ShowFrameAt(vm.Playhead);
+                }
+            });
+            return;
+        }
+        PlayerMessage.Text = EditorViewModel.CantPreview;
     }
 
     private void OnMediaEnded(object sender, RoutedEventArgs e)

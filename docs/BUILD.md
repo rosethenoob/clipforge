@@ -30,6 +30,10 @@ powershell -File scripts\build-engine.ps1
 # 2b. Optional transcription engine (whisper-cli.exe). Clones whisper.cpp v1.9.6 once (network), CPU build.
 powershell -File scripts\build-whisper.ps1
 
+# 2c. FFmpeg libraries for the Library and Sessions player (network, about 7 min, once, and after changing the FlyleafLib version).
+#     Uses a portable compiler in C:\clipforge-ffmpeg-build (about 1.6 GB). You can delete that folder afterwards.
+powershell -File scripts\build-flyleaf-ffmpeg.ps1
+
 # 3. App + tests
 dotnet build ClipForge.sln
 dotnet test tests\ClipForge.Tests

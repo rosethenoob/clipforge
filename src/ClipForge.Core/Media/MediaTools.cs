@@ -16,6 +16,9 @@ public sealed record MediaInfo(
 {
     /// <summary>Name of each sound track, "" where the file has none. ClipForge names the tracks it records.</summary>
     public IReadOnlyList<string> AudioTitles { get; init; } = [];
+
+    /// <summary>Format of the first sound track, "" without sound.</summary>
+    public string AudioCodec { get; init; } = "";
 }
 
 public class MediaToolException(string message, string? details = null) : Exception(message)
@@ -131,7 +134,11 @@ public sealed class MediaTools(string ffmpegPath, string ffprobePath)
             Fps: ParseRate(video["avg_frame_rate"]?.GetValue<string>() ?? video["r_frame_rate"]?.GetValue<string>()),
             VideoCodec: video["codec_name"]?.GetValue<string>() ?? "",
             AudioStreamCount: audioCount,
-            SizeBytes: new FileInfo(path).Length) { AudioTitles = titles };
+            SizeBytes: new FileInfo(path).Length)
+        {
+            AudioTitles = titles,
+            AudioCodec = audio.FirstOrDefault()?["codec_name"]?.GetValue<string>() ?? "",
+        };
     }
 
     /// <summary>A track's name. MKV keeps it as title; MP4 only has room for it in the handler name, which says "SoundHandler" when unused.</summary>
@@ -223,6 +230,35 @@ public sealed class MediaTools(string ffmpegPath, string ffprobePath)
         var info = await WriteViaPartialAsync(destination, arguments.ToList(), cancellationToken, OnLine).ConfigureAwait(false);
         progress?.Report(1.0);
         return info;
+    }
+
+    /// <summary>
+    /// Makes an H.264 copy the in-app player can show (see <see cref="PlaybackConversion"/>). Below normal priority, so
+    /// a running game comes first. Canceling ends ffmpeg and deletes the unfinished file.
+    /// </summary>
+    /// <exception cref="MediaToolException">It failed, or the copy came out shorter than it should be.</exception>
+    public async Task<MediaInfo> ConvertForPlaybackAsync(string source, MediaInfo info, string destination, string encoder,
+        double? start, double? length, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var expected = info.DurationSeconds;
+        if (start is { } from && length is { } most)
+            expected = expected > 0 ? Math.Min(most, expected - from) : most;
+        var total = Math.Max(0.1, expected);
+        void OnLine(string line)
+        {
+            if (line.StartsWith("out_time_us=", StringComparison.Ordinal) &&
+                long.TryParse(line.AsSpan(12), NumberStyles.Integer, CultureInfo.InvariantCulture, out var micros))
+                progress?.Report(Math.Clamp(micros / 1_000_000.0 / total, 0, 1));
+        }
+        var made = await WriteViaPartialAsync(destination, PlaybackConversion.Arguments(source, info, encoder, start, length), cancellationToken,
+            OnLine, ProcessPriorityClass.BelowNormal).ConfigureAwait(false);
+        // ffmpeg can stop early at a damaged spot and still report success.
+        if (made.DurationSeconds < expected - Math.Max(1, expected * 0.02))
+        {
+            TryDelete(destination);
+            throw new MediaToolException("The converted copy came out too short.");
+        }
+        return made;
     }
 
     /// <summary>

@@ -121,40 +121,58 @@ public sealed record InputOverlayLayout(int Width, int Height, IReadOnlyList<Ove
 }
 
 /// <summary>
-/// Key codes of layouts older than version 508 (keyboard scan codes) to the
-/// current ones. Same table as the plugin's own conversion, without media keys:
-/// the engine doesn't read those.
+/// Keyboard codes of layouts older than version 508 to the current ones. The old
+/// ones are PC scan codes (set 1), and keys of the extended block have a prefix.
+/// Media keys are left out: the engine doesn't read them.
 /// </summary>
 internal static class LegacyKeyCodes
 {
+    private const int Extended = 0x0E00;
+    // The arrow keys were stored with a prefix of their own.
+    private const int ExtendedArrow = 0xE000;
+
     private static readonly Dictionary<int, int> Codes = Build();
 
+    /// <summary>0, which no key uses, for a code that isn't known.</summary>
     public static int Convert(int code) => Codes.GetValueOrDefault(code);
 
+    // Scan codes follow the rows of the keyboard, so each line is the first key's scan code and then the
+    // current code of every key from there on.
     private static Dictionary<int, int> Build()
     {
-        var codes = new Dictionary<int, int>
+        var codes = new Dictionary<int, int>();
+        void Row(int firstScanCode, params int[] current)
         {
-            [0x01] = 1, [0x57] = 12, [0x58] = 13, [0x29] = 32, [0x0C] = 43, [0x0D] = 44, [0x0E] = 45, [0x0F] = 46, [0x3A] = 47,
-            [0x1A] = 74, [0x1B] = 75, [0x2B] = 76, [0x27] = 77, [0x28] = 78, [0x1C] = 79, [0x33] = 80, [0x34] = 81, [0x35] = 82,
-            [0x39] = 83, [0x0E46] = 84, [0x0E37] = 96, [0x46] = 97, [0x0E45] = 98, [0x0E52] = 101, [0x0E53] = 102, [0x0E47] = 103,
-            [0x0E4F] = 104, [0x0E49] = 105, [0x0E51] = 106, [0xE048] = 107, [0xE04B] = 108, [0xE04D] = 109, [0xE050] = 110,
-            [0x45] = 112, [0x52] = 122, [0x0E35] = 124, [0x37] = 125, [0x4A] = 126, [0x4E] = 128, [0x0E1C] = 129, [0x53] = 130,
-            [0x2A] = 144, [0x36] = 145, [0x1D] = 146, [0x0E1D] = 147, [0x38] = 148, [0x0E38] = 149, [0x0E5B] = 150, [0x0E5C] = 151,
-            [0x0E5D] = 152,
-        };
-        AddRun(codes, 2, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43, 0x44); // F1 to F10
-        AddRun(codes, 14, 0x5B, 0x5C, 0x5D, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6B); // F13 to F24
-        AddRun(codes, 33, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B); // 1 to 0
-        AddRun(codes, 48, 0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, // A to M
-            0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C); // N to Z
-        AddRun(codes, 113, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49); // keypad 1 to 9
-        return codes;
-    }
+            for (var i = 0; i < current.Length; i++)
+                codes[firstScanCode + i] = current[i];
+        }
 
-    private static void AddRun(Dictionary<int, int> codes, int first, params int[] old)
-    {
-        for (var i = 0; i < old.Length; i++)
-            codes[old[i]] = first + i;
+        Row(0x01, 1); // Esc
+        Row(0x02, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45); // 1 to 0, minus, equals, Backspace
+        Row(0x0F, 46, 64, 70, 52, 65, 67, 72, 68, 56, 62, 63, 74, 75, 79); // Tab, Q to P, brackets, Enter
+        Row(0x1D, 146, 48, 66, 51, 53, 54, 55, 57, 58, 59, 77, 78, 32); // left Ctrl, A to L, semicolon, quote, backtick
+        Row(0x2A, 144, 76, 73, 71, 50, 69, 49, 61, 60, 80, 81, 82, 145); // left Shift, backslash, Z to M, comma, period, slash, right Shift
+        Row(0x37, 125, 148, 83, 47); // keypad multiply, left Alt, Space, Caps Lock
+        Row(0x3B, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11); // F1 to F10
+        Row(0x45, 112, 97); // Num Lock, Scroll Lock
+        Row(0x47, 119, 120, 121, 126, 116, 117, 118, 128, 113, 114, 115, 122, 130); // keypad, from 7 to the decimal point
+        Row(0x57, 12, 13); // F11, F12
+        Row(0x5B, 14, 15, 16); // F13 to F15
+        Row(0x63, 17, 18, 19, 20, 21, 22, 23, 24, 25); // F16 to F24
+
+        Row(Extended + 0x1C, 129, 147); // keypad Enter, right Ctrl
+        Row(Extended + 0x35, 124); // keypad divide
+        Row(Extended + 0x37, 96, 149); // Print Screen, right Alt
+        Row(Extended + 0x45, 98, 84, 103); // Pause, the extra key on ISO keyboards, Home
+        Row(Extended + 0x49, 105); // Page Up
+        Row(Extended + 0x4F, 104); // End
+        Row(Extended + 0x51, 106, 101, 102); // Page Down, Insert, Delete
+        Row(Extended + 0x5B, 150, 151, 152); // left Windows, right Windows, Menu
+
+        Row(ExtendedArrow + 0x48, 107); // up
+        Row(ExtendedArrow + 0x4B, 108); // left
+        Row(ExtendedArrow + 0x4D, 109); // right
+        Row(ExtendedArrow + 0x50, 110); // down
+        return codes;
     }
 }

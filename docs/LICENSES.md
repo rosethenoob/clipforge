@@ -2,9 +2,11 @@
 
 ## ClipForge
 
-ClipForge links against libobs (OBS Studio), which is licensed under the GNU GPL v2 or later. The distributed
-ClipForge application (UI and engine) is therefore licensed under the **GNU General Public License v2.0 or later**.
-`LICENSE` is a verbatim copy of the GPL v2 text.
+The packaged ClipForge (the UI and the engine, in the installer and the portable zip) is distributed under the **GNU General Public
+License, version 3**. `LICENSE` has its text. The [compatibility note](#gpl-compatibility-note) says why it's version 3.
+
+ClipForge's own source code is licensed under the **GNU General Public License, version 2 or, at your option, any later version**.
+`LICENSE-GPL-2.0.txt` has the text of version 2. Versions up to 0.3.1 were released under the terms that came with them.
 
 If you distribute ClipForge binaries, the GPL requires you to make the complete corresponding source code
 available as well. That includes `ClippingApp\`, the build scripts and the exact OBS commit used (`d6101e1a8`,
@@ -18,10 +20,14 @@ The app icon isn't covered by the GPL (see Artwork below).
 | Component | Version | License | Where | Notes |
 |---|---|---|---|---|
 | OBS Studio (libobs, libobs-d3d11, libobs-winrt, win-capture, win-wasapi, obs-ffmpeg, obs-x264, obs-nvenc, obs-filters, image-source, obs-ffmpeg-mux) | 33.0.1-60-gd6101e1a8 | GPL-2.0-or-later | `engine\` | https://github.com/obsproject/obs-studio. Unmodified source; built by `scripts\build-obs.ps1`. |
-| Input Overlay (drawing code, changed for ClipForge) | 5.1.3, commit `c095e21` | **GPL-2.0 only** | built into `engine\bin\64bit\clipforge-engine.exe` | https://github.com/univrsal/input-overlay. Ported files are in `engine\src\plugins\input_overlay` and keep their notices. |
-| Input Overlay presets | as above | Distributed with the plugin. Authors are credited in the readme and text files next to the presets. | `plugins\input-overlay\presets` | Copied unchanged by `scripts\sync-input-overlay.ps1`. |
+| Flyleaf (`FlyleafLib.dll`) | 3.12.11, commit `67849e5` | LGPL-3.0-or-later | app folder | https://github.com/SuRGeoNix/Flyleaf. Unmodified, from NuGet. Plays videos in the Library and Sessions. License in `licenses\Flyleaf-LICENSE-LGPL-3.0.txt`. |
+| FFmpeg libraries for Flyleaf | commit `53b08558ea`, with the patches of Flyleaf's author | LGPL-2.1-or-later | `flyleaf\` | https://github.com/SuRGeoNix/FFmpeg. Built by `scripts\build-flyleaf-ffmpeg.ps1`, without GPL parts. You can replace the DLLs with your own build. License in `licenses\Flyleaf-FFmpeg-LICENSE-LGPL-2.1.txt`. |
+| dav1d | 1.5.5 | BSD-2-Clause | inside `flyleaf\avcodec-63.dll` | https://code.videolan.org/videolan/dav1d. License in `licenses\dav1d-LICENSE-BSD-2-Clause.txt`. |
+| MinGW-w64 runtime and winpthreads | 14.0.0 | Permissive, see the files | inside the DLLs in `flyleaf\` | Come with the compiler. Licenses in `licenses\MinGW-w64-runtime-LICENSE.txt` and `licenses\winpthreads-LICENSE-MIT.txt`. |
+| Flyleaf.FFmpeg.ABI, Vortice, SharpGen | 9.0.0, 3.8.3 (Mathematics 2.1.1), 2.4.2-beta | MIT | app folder | Used by Flyleaf. Notices in `licenses\Flyleaf-dependencies-LICENSE-MIT.txt`. |
+| Input Overlay presets | 5.1.3, commit `c095e21` | Distributed with the plugin. Authors are credited in the readme and text files next to the presets. | `plugins\input-overlay\presets` | https://github.com/univrsal/input-overlay. Copied unchanged by `scripts\sync-input-overlay.ps1`. |
 | SDL3 (`SDL3.dll`) | 3.2.22 | zlib | `engine\bin\64bit` | https://github.com/libsdl-org/SDL. Reads controllers. License in `licenses\SDL3-LICENSE-zlib.txt`. |
-| OBS dependencies package (FFmpeg libraries `av*.dll`/`sw*.dll`, x264, librist, SRT, libcurl, zlib, w32-pthreads) | as pinned by OBS's `buildspec.json` | FFmpeg: LGPL-2.1+/GPL depending on build configuration; x264: GPL-2.0+; librist: BSD-2-Clause; SRT: MPL-2.0; libcurl: curl license (MIT-like); zlib: zlib license; w32-pthreads: LGPL | `engine\bin\64bit` | Downloaded by OBS's CMake from https://github.com/obsproject/obs-deps. Source and licenses are there. |
+| OBS dependencies package (FFmpeg libraries `av*.dll`/`sw*.dll`, x264, librist, SRT, libcurl, zlib, w32-pthreads) | 2026-10-23, as pinned by OBS's `CMakePresets.json` | FFmpeg: GPL-3.0-or-later (built with `--enable-gpl --enable-version3`); x264: GPL-2.0+; librist: BSD-2-Clause; SRT: MPL-2.0; libcurl: curl license (MIT-like); zlib: zlib license; w32-pthreads: LGPL | `engine\bin\64bit` | Downloaded by OBS's CMake from https://github.com/obsproject/obs-deps. Source and licenses are there. |
 | FFmpeg command-line tools (`ffmpeg.exe`, `ffprobe.exe`) | 7.0.1 "full" static build by gyan.dev | GPL-3.0 | `tools\` | Source: https://github.com/FFmpeg/FFmpeg/commit/af25a4bfd2. Build info in `licenses\FFmpeg-build-README.txt`. Run as separate processes, not linked. |
 | whisper.cpp (`whisper-cli.exe`, includes ggml) | v1.9.6 | MIT | `tools\whisper\` | https://github.com/ggml-org/whisper.cpp. Built from the tag by `scripts\build-whisper.ps1`; license in `licenses\whisper.cpp-LICENSE-MIT.txt`. Optional transcription. |
 | Whisper models (ggml conversions) | as listed in `WhisperModels.cs` | MIT (OpenAI Whisper) | Not bundled; the user downloads or adds them | https://huggingface.co/ggerganov/whisper.cpp, converted from https://github.com/openai/whisper. |
@@ -45,10 +51,16 @@ setup and uninstall programs.
 
 ### GPL compatibility note
 
-The engine contains code from Input Overlay, which is GPL-2.0 only. `clipforge-engine.exe` therefore has to be
-distributed under GPL-2.0, and can't be moved to GPL-3.0 while that code is in it. The UI is a separate program that
-talks to the engine through a pipe, and stays GPL-2.0-or-later. Input Overlay's own keyboard library (libuiohook) is
-listed by the plugin as GPL-3.0, so ClipForge doesn't use it.
+ClipForge's own source code is GPL-2.0-or-later. Some libraries it's combined with need version 3:
+
+- The engine loads OBS's FFmpeg libraries, which are GPL-3.0-or-later.
+- The UI uses Flyleaf (LGPL-3.0-or-later) and SQLitePCLRaw (Apache-2.0). The FSF considers both compatible with GPL-3.0, but not with
+  GPL-2.0.
+
+"Or later" allows that combination. The engine and the UI are separate programs that talk through a pipe.
+
+Versions up to 0.3.1 also had drawing code from Input Overlay in the engine. It's GPL-2.0 only and doesn't fit with GPL-3.0
+libraries. ClipForge now has its own drawing code. The layouts and pictures are data files that the engine reads.
 
 The FFmpeg command-line tools run as separate programs (an "aggregate"), and their own license (GPL-3.0)
 applies to them.

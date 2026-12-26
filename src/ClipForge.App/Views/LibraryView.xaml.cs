@@ -22,9 +22,23 @@ public partial class LibraryView : UserControl
     private LibraryViewModel? _viewModel;
     private (string Id, string Path, ClipForge.Core.Library.ClipStatus Status)? _loaded;
 
+    /// <summary>Finds or makes the file the player opens for the selected clip, and converts it when Windows can't play it.</summary>
+    private PlaybackLoader? _loader;
+
     public LibraryView()
     {
         InitializeComponent();
+        // Leaving the page ends a conversion; coming back to the same page object loads the clip again.
+        Unloaded += (_, _) =>
+        {
+            _loaded = null;
+            _loader?.Clear();
+        };
+        Loaded += (_, _) =>
+        {
+            if (_loaded is null)
+                LoadSelected();
+        };
         DataContextChanged += OnDataContextChanged;
         SizeChanged += (_, e) => DetailsColumn.Width = new GridLength(s_detailsWidth ?? AutoDetailsWidth(e.NewSize.Width));
     }
@@ -53,6 +67,10 @@ public partial class LibraryView : UserControl
             _viewModel.PropertyChanged -= OnViewModelChanged;
             _viewModel.Transcript.SeekRequested -= OnSeekRequested;
             _viewModel.SelectionRestored -= OnSelectionRestored;
+            _loader!.Changed -= ShowLoader;
+            _loader.Clear();
+            _loader = null;
+            Player.Loader = null;
         }
         _viewModel = DataContext as LibraryViewModel;
         if (_viewModel is not null)
@@ -60,6 +78,9 @@ public partial class LibraryView : UserControl
             _viewModel.PropertyChanged += OnViewModelChanged;
             _viewModel.Transcript.SeekRequested += OnSeekRequested;
             _viewModel.SelectionRestored += OnSelectionRestored;
+            _loader = new PlaybackLoader(_viewModel.Playable, _viewModel.Log, Playback.FlyleafEngine.IsAvailable);
+            _loader.Changed += ShowLoader;
+            Player.Loader = _loader;
             LoadSelected();
         }
     }
@@ -130,6 +151,7 @@ public partial class LibraryView : UserControl
         if (key is not null && key == _loaded)
             return;
         _loaded = key;
+        _loader?.Clear();
         Player.Source = null;
         Player.Status = "";
         var item = _viewModel?.Selected;
@@ -144,20 +166,18 @@ public partial class LibraryView : UserControl
         if (!item.IsVideo)
             return; // screenshots: the still is the whole thing
         Player.FrameRate = item.Record.Fps;
-        _ = OpenPlayableAsync(item);
+        // Flyleaf plays the file itself. Without it, multi-track clips play from a one-track copy (Windows plays
+        // multi-track MP4s silently) and AV1 from a converted one; see PlaybackLoader. The next selection clears the loader, so a late copy isn't opened.
+        _ = _loader!.LoadAsync(new PlaybackRequest(item.Record.FilePath, item.Record.VideoCodec, item.Record.AudioTracks, item.Record.DurationSeconds));
     }
 
-    /// <summary>
-    /// Multi-track clips play from a one-track copy (Windows plays multi-track
-    /// MP4s silently); see PlayableMedia. The selection may change while the
-    /// copy is made, so only the still-selected clip gets opened.
-    /// </summary>
-    private async Task OpenPlayableAsync(ClipItemViewModel item)
+    private void ShowLoader()
     {
-        var playable = _viewModel?.Playable;
-        var path = playable is null ? item.Record.FilePath : await playable.GetAsync(item.Record.FilePath, item.Record.AudioTracks);
-        if (ReferenceEquals(_viewModel?.Selected, item))
-            Player.Source = path;
+        if (_loader is not { Step: not PlaybackStep.Idle } loader)
+            return;
+        Player.Status = loader.Message;
+        if (Player.Source != loader.File)
+            Player.Source = loader.File;
     }
 
     /// <summary>Double-click plays a video right here; screenshots open in the default app as before.</summary>

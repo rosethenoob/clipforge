@@ -70,6 +70,7 @@ public sealed record EditProject
             Height = info.Height,
             Fps = info.Fps,
             AudioTracks = info.AudioStreamCount,
+            VideoCodec = info.VideoCodec,
             TrackTitles = info.AudioTitles,
         };
     }

@@ -3,6 +3,27 @@
 What changed in each version of ClipForge. The same text is on the **What's new** page in the app and on the
 [Releases page](https://github.com/rosethenoob/clipforge/releases).
 
+## 0.4.0 (2026-12-26)
+
+AV1 clips play in ClipForge, and the Library and Sessions have a new video player.
+
+### New
+
+- The Library and Sessions play AV1 and HEVC clips as they are. You don't need anything from the Microsoft Store for it.
+- Recordings with several sound tracks open right away there. ClipForge no longer has to make a copy first.
+- The Editor makes a copy of AV1 clips that it can play, and your file stays as it is. Clips under 5 minutes convert by
+  themselves. For longer ones, ClipForge asks first. You can stop it at any time.
+
+### Changed
+
+- The code that draws input overlays is new. Your layouts look the same as before.
+- The ClipForge you download is now under version 3 of the GNU GPL. ClipForge's own source code stays under version 2 or later.
+
+### Fixed
+
+- AV1 clips didn't play in the Library, Sessions or the Editor.
+- The player could show an old copy of a clip that had changed since.
+
 ## 0.3.1 (2026-12-18)
 
 Fixes for the overlay settings, and color wheels.

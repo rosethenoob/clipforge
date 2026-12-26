@@ -143,6 +143,7 @@ public sealed class AppServices : IAsyncDisposable
         Media = MediaTools.Locate(AppContext.BaseDirectory, bundledOnly: AdministratorSetup.IsElevated);
         Edits = new EditProjectStore(Path.Combine(Paths.DataRoot, "edits"));
         Library = new ClipLibrary(Clips, Edits, Paths.ThumbnailDirectory, Media, RecycleBin.Send);
+        Playback.FlyleafEngine.Log = Log;
         Playable = new PlayableMedia(Path.Combine(Paths.DataRoot, "cache", "playable"), Media);
         ShareCopies = new ShareCopies(Path.Combine(Paths.DataRoot, "cache", "share"), Playable);
         Transcription = new TranscriptionService(this);

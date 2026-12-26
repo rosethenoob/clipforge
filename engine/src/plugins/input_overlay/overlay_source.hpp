@@ -5,7 +5,7 @@
 // OBS Studio's window and Qt, and this engine has neither.
 #pragma once
 
-#include "overlay_elements.hpp"
+#include "overlay_drawing.hpp"
 
 #include <graphics/image-file.h>
 

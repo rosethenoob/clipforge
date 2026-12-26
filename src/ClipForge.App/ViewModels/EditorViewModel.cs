@@ -81,6 +81,59 @@ public sealed partial class EditorViewModel : ObservableObject, ITimelineHost, I
     /// <summary>One-track playback copies for the preview (see PlayableMedia).</summary>
     public PlayableMedia Playable => _services.Playable;
 
+    /// <summary>Raised with a file's path when its conversion for the preview got further, finished or needs an answer.</summary>
+    public event Action<string>? ConversionChanged;
+
+    /// <summary>One per video of the open edit that Windows can't play, by path. They go on while the edit is open.</summary>
+    private readonly Dictionary<string, PlaybackLoader> _conversions = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The converted copy (or its progress) for a video the preview can't play as it is. Null when it can.</summary>
+    public PlaybackLoader? ConversionFor(MediaRef media)
+    {
+        if (!Playable.NeedsConversion(media.Path, media.VideoCodec))
+            return null;
+        var isNew = !_conversions.TryGetValue(media.Path, out var loader);
+        if (isNew)
+        {
+            loader = new PlaybackLoader(Playable, _services.Log);
+            loader.Changed += () => ConversionChanged?.Invoke(media.Path);
+            _conversions[media.Path] = loader;
+        }
+        // Again when the original was replaced or the copy cleaned up since.
+        if (isNew || (loader!.Step == PlaybackStep.Ready && Playable.TryGetConverted(media.Path) != loader.File))
+            _ = loader!.LoadAsync(new PlaybackRequest(media.Path, media.VideoCodec, media.AudioTracks, Ticks.ToSeconds(media.Duration)) { FailedText = CantPreview });
+        return loader;
+    }
+
+    /// <summary>The preview couldn't open <paramref name="file"/>. An original is converted instead, once.</summary>
+    public void PlaybackFailed(MediaRef media, string file, string error)
+    {
+        if (ConversionFor(media) is { } conversion)
+        {
+            _ = conversion.PlaybackFailedAsync(file, error);
+            return;
+        }
+        _services.Log($"The editor preview couldn't open a {(media.VideoCodec.Length > 0 ? media.VideoCodec : "video")} file: {error}");
+        Playable.MarkUnplayable(media.Path); // so ConversionFor has one from now on
+    }
+
+    public const string CantPreview = "Windows can't preview this video, but you can still edit and export it.";
+
+    /// <summary>Starts making whatever copy the preview needs, so it's ready by the time you press play.</summary>
+    private void PreparePlayback(MediaRef media)
+    {
+        if (ConversionFor(media) is null)
+            Playable.TryGet(media.Path, media.AudioTracks);
+    }
+
+    private void StopConversions()
+    {
+        var running = _conversions.Values.ToList();
+        _conversions.Clear();
+        foreach (var loader in running)
+            loader.Clear();
+    }
+
     // ---- Project & history -------------------------------------------------
 
     public EditProject? Project => _history?.Current;
@@ -371,6 +424,7 @@ public sealed partial class EditorViewModel : ObservableObject, ITimelineHost, I
 
     private void Open(EditProject project)
     {
+        StopConversions();
         _history = new EditHistory<EditProject>(project);
         _history.Changed += OnHistoryChanged;
         _lastSaved = null;
@@ -383,7 +437,7 @@ public sealed partial class EditorViewModel : ObservableObject, ITimelineHost, I
         LoadExportSettings(project.Export);
         // Start the preview copies now so they're ready by the time you press play.
         foreach (var media in project.Media.Where(m => m.Kind == MediaKind.Video && File.Exists(m.Path)))
-            Playable.TryGet(media.Path, media.AudioTracks);
+            PreparePlayback(media);
         SaveNow();
         _autosave.Start();
         RaiseProjectChanged();
@@ -402,6 +456,7 @@ public sealed partial class EditorViewModel : ObservableObject, ITimelineHost, I
         _autosave.Stop();
         _history.Changed -= OnHistoryChanged;
         _history = null;
+        StopConversions();
         SelectedIds = Array.Empty<string>();
         RaiseProjectChanged();
         RefreshRecent();
@@ -462,6 +517,7 @@ public sealed partial class EditorViewModel : ObservableObject, ITimelineHost, I
         Height = clip.Height,
         Fps = clip.Fps,
         AudioTracks = clip.AudioTracks,
+        VideoCodec = clip.VideoCodec,
     };
 
     public string MediaName(TimelineClip clip) =>

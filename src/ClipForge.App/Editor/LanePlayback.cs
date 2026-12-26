@@ -82,7 +82,7 @@ public sealed class LanePlayback(PlayableMedia playable)
             var voice = VoiceFor(lane.Id);
             // Video files with several audio tracks play silently in Windows; use the one-track copy.
             var source = file.Kind != MediaKind.Video ? file.Path
-                : (item.SourceTrack > 0 ? playable.TryGetTrack(file.Path, item.SourceTrack) : playable.TryGet(file.Path, file.AudioTracks)) ?? file.Path;
+                : (item.SourceTrack > 0 || playable.NeedsConversion(file.Path, file.VideoCodec) ? playable.TryGetTrack(file.Path, item.SourceTrack) : playable.TryGet(file.Path, file.AudioTracks)) ?? file.Path;
             Open(voice, source);
             var audible = current is not null && playing && !silenced && !lane.Muted && (!solo || lane.Solo) && time < timeline.Duration;
             var offset = Math.Clamp(time - item.Start, 0, item.Duration);

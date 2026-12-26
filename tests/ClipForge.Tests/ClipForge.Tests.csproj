@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- ShareCopies declares a Windows function. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,8 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The app itself can't be referenced (WPF), but this class needs nothing from it. -->
+    <!-- The app itself can't be referenced (WPF), but these classes need nothing from it. -->
     <Compile Include="..\..\src\ClipForge.App\Services\PlayableMedia.cs" Link="PlayableMedia.cs" />
+    <Compile Include="..\..\src\ClipForge.App\Services\PlaybackLoader.cs" Link="PlaybackLoader.cs" />
+    <Compile Include="..\..\src\ClipForge.App\Services\ShareCopies.cs" Link="ShareCopies.cs" />
     <ProjectReference Include="..\ClipForge.FakeEngine\ClipForge.FakeEngine.csproj" />
     <ProjectReference Include="..\..\src\ClipForge.Core\ClipForge.Core.csproj" />
     <ProjectReference Include="..\..\src\ClipForge.Data\ClipForge.Data.csproj" />

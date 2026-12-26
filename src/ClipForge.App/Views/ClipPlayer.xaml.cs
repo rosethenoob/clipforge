@@ -7,6 +7,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ClipForge.App.Playback;
+using ClipForge.App.Services;
 using ClipForge.App.ViewModels;
 
 namespace ClipForge.App.Views;
@@ -23,14 +25,13 @@ public sealed record PlayerMark(double Seconds, string Text);
 /// The Editor's own player isn't reused because it's driven by the edit's
 /// timeline (it composes clips, text and sounds); this one plays one file.
 ///
-/// The caller decides WHAT to play (<see cref="Source"/>), e.g. Library hands
-/// over a one-audio-track copy for multi-track clips because Windows plays
-/// those silently (see PlayableMedia). The player decides HOW.
+/// The caller decides WHAT to play (<see cref="Source"/>). Its loader also says
+/// with what: Flyleaf for the original file, or Windows' player for the copies
+/// that needs (see PlaybackLoader and <see cref="IVideoPlayback"/>).
 ///
 /// Full screen moves <c>PlayerRoot</c> (video and controls) into a borderless
-/// maximised window and back. The MediaElement keeps playing across the move
-/// because its UnloadedBehavior is Manual; the control closes the media
-/// itself when it is unloaded for real.
+/// maximised window and back. Both players keep playing across the move; the
+/// control closes the file itself when it is unloaded for real.
 ///
 /// Volume and mute are shared by every player in the app for the session, so
 /// turning the sound down in Library is still down in Sessions.
@@ -38,12 +39,13 @@ public sealed record PlayerMark(double Seconds, string Text);
 public partial class ClipPlayer : UserControl
 {
     private static readonly double[] Speeds = [0.25, 0.5, 1, 1.5, 2];
-    private const double DefaultVolume = 0.5; // MediaElement's default level
+    private const double DefaultVolume = 0.5;
     private static double s_volume = DefaultVolume;
     /// <summary>Level to go back to on unmute. Mute is just volume 0, so the slider always shows what you hear.</summary>
     private static double s_volumeBeforeMute = DefaultVolume;
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private IVideoPlayback? _playback;
     private bool _isPlaying;
     private bool _isOpen;
     private bool _updatingSeek;
@@ -71,6 +73,15 @@ public partial class ClipPlayer : UserControl
     public static readonly DependencyProperty MarksProperty = DependencyProperty.Register(
         nameof(Marks), typeof(IReadOnlyList<PlayerMark>), typeof(ClipPlayer), new PropertyMetadata(null, (d, _) => ((ClipPlayer)d).ShowMarks()));
 
+    public static readonly DependencyProperty LoaderProperty = DependencyProperty.Register(
+        nameof(Loader), typeof(PlaybackLoader), typeof(ClipPlayer), new PropertyMetadata(null, (d, e) => ((ClipPlayer)d).Follow(e.OldValue as PlaybackLoader)));
+
+    /// <summary>
+    /// Whatever finds the file for this player. The page still sets <see cref="Source"/> and <see cref="Status"/>;
+    /// the player shows the loader's progress and button, and tells it when a file can't be opened.
+    /// </summary>
+    public PlaybackLoader? Loader { get => (PlaybackLoader?)GetValue(LoaderProperty); set => SetValue(LoaderProperty, value); }
+
     /// <summary>Moments to mark above the time bar. Clicking one goes there.</summary>
     public IReadOnlyList<PlayerMark>? Marks { get => (IReadOnlyList<PlayerMark>?)GetValue(MarksProperty); set => SetValue(MarksProperty, value); }
 
@@ -91,7 +102,10 @@ public partial class ClipPlayer : UserControl
     public double VideoHeight { get => (double)GetValue(VideoHeightProperty); set => SetValue(VideoHeightProperty, value); }
 
     /// <summary>Where playback is, in seconds.</summary>
-    public double CurrentSeconds => Media.Position.TotalSeconds;
+    public double CurrentSeconds => _playback?.Position ?? 0;
+
+    /// <summary>What plays the video at the moment, for checks.</summary>
+    internal IVideoPlayback? Playback => _playback;
 
     public ClipPlayer()
     {
@@ -106,14 +120,16 @@ public partial class ClipPlayer : UserControl
             // Another player may have changed the shared volume while this one was off screen.
             VolumeSlider.Value = s_volume;
             ApplySound();
+            Follow(Loader);
         };
         Unloaded += (_, _) =>
         {
             if (_fullScreen is not null)
                 return; // just the move into the full-screen window
-            _timer.Stop();
-            Media.Close();
-            _isOpen = false;
+            LetGo();
+            // The loader can outlive this control.
+            if (Loader is { } loader)
+                loader.Changed -= ShowLoader;
         };
         SetTransportEnabled(false);
     }
@@ -135,7 +151,7 @@ public partial class ClipPlayer : UserControl
     {
         if (!_isOpen)
             return;
-        Media.Position = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, Math.Max(0, Seek.Maximum)));
+        _playback!.Seek(Math.Clamp(seconds, 0, Math.Max(0, Seek.Maximum)));
         UpdatePosition();
         if (play)
             Play();
@@ -145,7 +161,7 @@ public partial class ClipPlayer : UserControl
     {
         if (!_isOpen)
             return;
-        Media.Play();
+        _playback!.Play();
         _isPlaying = true;
         PlayButton.Content = "\uE769";
         _timer.Start();
@@ -153,7 +169,7 @@ public partial class ClipPlayer : UserControl
 
     public void Pause()
     {
-        Media.Pause();
+        _playback?.Pause();
         _isPlaying = false;
         PlayButton.Content = "\uE768";
         _timer.Stop();
@@ -170,10 +186,16 @@ public partial class ClipPlayer : UserControl
                 TogglePlay();
                 return true;
             case Key.Left when _isOpen:
-                Step(shift ? -5 : -FrameSeconds);
+                if (shift)
+                    Jump(-5);
+                else
+                    StepFrame(-1);
                 return true;
             case Key.Right when _isOpen:
-                Step(shift ? 5 : FrameSeconds);
+                if (shift)
+                    Jump(5);
+                else
+                    StepFrame(1);
                 return true;
             case Key.M:
                 OnMute(this, new RoutedEventArgs());
@@ -197,13 +219,12 @@ public partial class ClipPlayer : UserControl
         _isPlaying = false;
         _isOpen = false;
         PlayButton.Content = "\uE768";
-        Media.Stop();
-        Media.Source = null;
+        _playback?.Close();
         StillImage.Visibility = Visibility.Visible;
         SetTransportEnabled(false);
         _updatingSeek = true;
         Seek.Value = 0;
-        Seek.Maximum = 0;
+        Seek.Maximum = 1; // with an empty range the slider draws its knob at the end
         _updatingSeek = false;
         TimeText.Text = "0:00";
         LengthText.Text = " / 0:00";
@@ -211,46 +232,115 @@ public partial class ClipPlayer : UserControl
         ShowStatus();
         if (string.IsNullOrEmpty(Source))
             return;
-        Media.Source = new Uri(Source);
-        // Play then Pause opens the file and shows its first frame without sound.
-        Media.Play();
-        if (AutoPlay)
+        var direct = Loader?.PlaysOriginal == true;
+        try
         {
-            _isPlaying = true;
-            PlayButton.Content = "\uE769";
-            _timer.Start();
+            if (_playback is null || _playback is FlyleafPlayback != direct)
+                Use(direct ? new FlyleafPlayback() : new WindowsPlayback());
         }
-        else
-            Media.Pause();
+        catch (Exception ex) when (direct) // no usable graphics device, for example. It can fail in many ways, and the loader has another one.
+        {
+            OnFailed(ex.Message);
+            return;
+        }
+        _playback!.Open(Source);
+    }
+
+    /// <summary>Puts another player in, in place of the current one.</summary>
+    private void Use(IVideoPlayback playback)
+    {
+        LetGo();
+        playback.Opened += OnOpened;
+        playback.Failed += OnFailed;
+        playback.Ended += OnEnded;
+        playback.Clicked += OnPictureClicked;
+        _playback = playback;
+        Picture.Child = playback.View;
+    }
+
+    private void LetGo()
+    {
+        _timer.Stop();
+        _isOpen = false;
+        Picture.Child = null;
+        if (_playback is not { } old)
+            return;
+        _playback = null;
+        old.Opened -= OnOpened;
+        old.Failed -= OnFailed;
+        old.Ended -= OnEnded;
+        old.Clicked -= OnPictureClicked;
+        old.Dispose();
     }
 
     private void ShowStatus() => MessageText.Text = Status ?? "";
 
-    private void OnMediaOpened(object sender, RoutedEventArgs e)
+    private void Follow(PlaybackLoader? old)
+    {
+        if (old is not null)
+            old.Changed -= ShowLoader;
+        if (Loader is { } loader)
+            loader.Changed += ShowLoader;
+        ShowLoader();
+    }
+
+    /// <summary>The bar and button of a conversion. Text over the still picture gets a plate, so it can be read.</summary>
+    private void ShowLoader()
+    {
+        var step = Loader?.Step ?? PlaybackStep.Idle;
+        var busy = step == PlaybackStep.Converting;
+        ConvertBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        ConvertBar.IsIndeterminate = busy && Loader!.Progress <= 0; // it moves even before the first percent
+        ConvertBar.Value = Loader?.Progress ?? 0;
+        ConvertButton.Content = Loader?.ActionText;
+        ConvertButton.Visibility = string.IsNullOrEmpty(Loader?.ActionText) ? Visibility.Collapsed : Visibility.Visible;
+        if (step is PlaybackStep.Converting or PlaybackStep.Asking or PlaybackStep.Failed)
+        {
+            MessagePlate.SetResourceReference(Border.BackgroundProperty, "OverlayPlateBrush");
+            MessageText.SetResourceReference(TextBlock.ForegroundProperty, "ViewerTextBrush");
+        }
+        else
+        {
+            MessagePlate.Background = null;
+            MessageText.SetResourceReference(TextBlock.ForegroundProperty, "ViewerTextMutedBrush");
+        }
+    }
+
+    private void OnConvertClick(object sender, RoutedEventArgs e) => _ = Loader?.ActAsync();
+
+    private void OnOpened()
     {
         _isOpen = true;
         StillImage.Visibility = Visibility.Collapsed;
         SetTransportEnabled(true);
-        Seek.Maximum = Media.NaturalDuration.HasTimeSpan ? Media.NaturalDuration.TimeSpan.TotalSeconds : 0;
+        Seek.Maximum = _playback!.Length;
         LengthText.Text = " / " + Clock(Seek.Maximum);
         ShowMarks();
-        Media.SpeedRatio = Speeds[_speedIndex];
+        _playback.Speed = Speeds[_speedIndex];
         ApplySound();
         UpdatePosition();
+        if (AutoPlay)
+            Play();
     }
 
-    private void OnMediaFailed(object? sender, ExceptionRoutedEventArgs e)
+    private void OnFailed(string error)
     {
-        // Missing Windows codecs (e.g. HEVC or AV1 without the Store extensions). The file itself is fine.
+        // Often a format this player doesn't know (Windows' one never plays AV1). The file itself is fine.
         _isOpen = false;
         SetTransportEnabled(false);
+        if (Loader is { } loader && Source is { } source)
+        {
+            // Later: changing the source from inside its own failure event leaves the MediaElement stuck.
+            Dispatcher.BeginInvoke(() => loader.PlaybackFailedAsync(source, error));
+            return;
+        }
         MessageText.Text = "Windows can't play this video here. Use Open with… to play it in another app.";
     }
 
-    private void OnMediaEnded(object sender, RoutedEventArgs e)
+    private void OnEnded()
     {
         Pause();
-        Media.Position = TimeSpan.Zero;
+        _playback!.Seek(0);
         UpdatePosition();
     }
 
@@ -266,7 +356,7 @@ public partial class ClipPlayer : UserControl
     private void ShowMarks()
     {
         MarkBar.Children.Clear();
-        var marks = Seek.Maximum > 0 ? Marks ?? [] : [];
+        var marks = _isOpen && Seek.Maximum > 0 ? Marks ?? [] : [];
         MarkBar.Visibility = marks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var mark in marks)
         {
@@ -294,39 +384,52 @@ public partial class ClipPlayer : UserControl
 
     private double FrameSeconds => 1 / (FrameRate > 1 ? FrameRate : 30);
 
-    private void Step(double seconds)
+    private void Jump(double seconds)
     {
-        if (_isPlaying && Math.Abs(seconds) < 1)
-            Pause(); // a frame step only makes sense on a still picture
-        var target = Math.Clamp(Media.Position.TotalSeconds + seconds, 0, Math.Max(0, Seek.Maximum));
-        Media.Position = TimeSpan.FromSeconds(target);
+        _playback!.Seek(Math.Clamp(CurrentSeconds + seconds, 0, Math.Max(0, Seek.Maximum)));
         UpdatePosition();
     }
 
+    /// <param name="direction">1 for the next frame, -1 for the one before.</param>
+    private void StepFrame(int direction)
+    {
+        if (_isPlaying)
+            Pause(); // a step only makes sense on a still picture
+        if (_playback!.StepFrame(direction))
+            UpdatePosition();
+        else
+            Jump(direction * FrameSeconds);
+    }
+
     private void OnPlayPause(object sender, RoutedEventArgs e) => TogglePlay();
-    private void OnFrameBack(object sender, RoutedEventArgs e) => Step(-FrameSeconds);
-    private void OnFrameForward(object sender, RoutedEventArgs e) => Step(FrameSeconds);
+    private void OnFrameBack(object sender, RoutedEventArgs e) => StepFrame(-1);
+    private void OnFrameForward(object sender, RoutedEventArgs e) => StepFrame(1);
 
     private void OnVideoClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2)
+        OnPictureClicked(e.ClickCount);
+        e.Handled = true;
+    }
+
+    private void OnPictureClicked(int clicks)
+    {
+        if (clicks == 2)
             ToggleFullScreen();
         else
             TogglePlay();
-        e.Handled = true;
     }
 
     private void OnSeek(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_updatingSeek || !_isOpen)
             return;
-        Media.Position = TimeSpan.FromSeconds(e.NewValue);
+        _playback!.Seek(e.NewValue);
         UpdatePosition();
     }
 
     private void UpdatePosition()
     {
-        var seconds = Media.Position.TotalSeconds;
+        var seconds = CurrentSeconds;
         _updatingSeek = true;
         Seek.Value = Math.Min(seconds, Seek.Maximum);
         _updatingSeek = false;
@@ -350,7 +453,7 @@ public partial class ClipPlayer : UserControl
         _speedIndex = (index % Speeds.Length + Speeds.Length) % Speeds.Length;
         ShowSpeed();
         if (_isOpen)
-            Media.SpeedRatio = Speeds[_speedIndex];
+            _playback!.Speed = Speeds[_speedIndex];
     }
 
     private void ShowSpeed() => SpeedButton.Content = Speeds[_speedIndex].ToString("0.##", CultureInfo.CurrentCulture) + "×";
@@ -375,7 +478,8 @@ public partial class ClipPlayer : UserControl
 
     private void ApplySound()
     {
-        Media.Volume = s_volume;
+        if (_playback is not null)
+            _playback.Volume = s_volume;
         var muted = s_volume <= 0;
         MuteButton.Content = muted ? "\uE74F" : "\uE767";
         MuteButton.ToolTip = muted ? "Unmute (M)" : "Mute (M)";
@@ -417,8 +521,9 @@ public partial class ClipPlayer : UserControl
         PlaceOnMonitorOf(owner, window);
         window.WindowState = WindowState.Maximized;
         window.PreviewKeyDown += (_, e) => e.Handled = HandleKey(e.Key);
-        // Closed some other way (Alt+F4): still put the player back on the page.
-        window.Closed += (_, _) =>
+        // Closed some other way (Alt+F4): still put the player back on the page. While it's closing, because Flyleaf's
+        // picture is a child window and would be destroyed with this one.
+        window.Closing += (_, _) =>
         {
             if (ReferenceEquals(_fullScreen, window))
                 ExitFullScreen(closeWindow: false);
@@ -463,17 +568,15 @@ public partial class ClipPlayer : UserControl
         var window = _fullScreen!;
         _fullScreen = null;
         window.Content = null;
-        if (closeWindow)
-            window.Close();
         Host.Child = PlayerRoot;
         ApplyVideoHeight();
         FullScreenButton.Content = "\uE740";
+        if (closeWindow)
+            window.Close(); // after the move, see EnterFullScreen
         if (!IsLoaded)
         {
             // The page went away while full screen (Unloaded skipped the clean-up then).
-            _timer.Stop();
-            Media.Close();
-            _isOpen = false;
+            LetGo();
         }
     }
 

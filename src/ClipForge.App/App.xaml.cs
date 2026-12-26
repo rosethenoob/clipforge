@@ -85,13 +85,20 @@ public partial class App : Application
         var startHidden = e.Args.Contains(StartupRegistration.HiddenSwitch, StringComparer.OrdinalIgnoreCase);
         AdministratorSetup.WaitForPrevious(e.Args);
         // Before administrator mode: that may go on with another copy, and this is the one that gets updated.
-        if (UpdateInstaller.IsInTheWay(e.Args) || (!EngineCommands.UseTestPicture && UpdateInstaller.InstallWaiting(startHidden)))
+#if DEBUG
+        // A build being tried out has to be the one that runs. Administrator mode would silently go on with the copy in
+        // Program Files, which is an older version.
+        const bool isTestBuild = true;
+#else
+        const bool isTestBuild = false;
+#endif
+        if (UpdateInstaller.IsInTheWay(e.Args) || (!isTestBuild && !EngineCommands.UseTestPicture && UpdateInstaller.InstallWaiting(startHidden)))
         {
             Shutdown();
             return;
         }
         var administratorProblem = "";
-        if (!EngineCommands.UseTestPicture && AdministratorSetup.HandOver(startHidden, out administratorProblem))
+        if (!isTestBuild && !EngineCommands.UseTestPicture && AdministratorSetup.HandOver(startHidden, out administratorProblem))
         {
             Shutdown();
             return;
@@ -482,6 +489,8 @@ public partial class App : Application
         {
             if (_mainViewModel is not null)
                 await _mainViewModel.Editor.ShutDownAsync();
+            if (_services is not null)
+                await _services.Playable.StopConversionsAsync();
             if (_actions is not null)
             {
                 _services?.SuspendHotkeys(); // no new saves while the last ones finish

@@ -562,7 +562,7 @@ void Engine::cmdSetInputOverlays(long long requestId, obs_data_t *args)
 		config.width = static_cast<uint32_t>(std::clamp(obs_data_get_int(item, "width"), 0LL, kMaxOverlayPixels));
 		config.height = static_cast<uint32_t>(std::clamp(obs_data_get_int(item, "height"), 0LL, kMaxOverlayPixels));
 		OBSDataArrayAutoRelease elements = obs_data_get_array(item, "elements");
-		config.elements = input_overlay::parseElements(elements);
+		config.elements = input_overlay::readElements(elements);
 		config.centerX = fraction("centerX");
 		config.centerY = fraction("centerY");
 		config.heightFraction = fraction("heightFraction");

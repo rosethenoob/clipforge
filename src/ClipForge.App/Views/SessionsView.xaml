@@ -102,7 +102,7 @@
 
                 <!-- Player: a bookmark's moment, or the whole recording -->
                 <StackPanel Margin="0,16,0,0" Visibility="{Binding HasPreview, Converter={StaticResource VisibleWhen}}">
-                    <views:ClipPlayer x:Name="Player" Source="{Binding PreviewPath}" Status="{Binding PreviewStatus}" Marks="{Binding PreviewMarks}" AutoPlay="True" VideoHeight="240" />
+                    <views:ClipPlayer x:Name="Player" Source="{Binding PreviewPath}" Status="{Binding PreviewStatus}" Loader="{Binding PreviewLoader}" Marks="{Binding PreviewMarks}" AutoPlay="True" VideoHeight="240" />
                     <TextBlock Text="{Binding PreviewTitle}" Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap" />
                 </StackPanel>
 

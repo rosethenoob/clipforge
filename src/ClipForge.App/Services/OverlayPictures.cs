@@ -69,7 +69,7 @@ public static class OverlayPictures
         var left = (int)Math.Round(element.X);
         var top = (int)Math.Round(element.Y);
         if (element.MouseArrow)
-            left -= element.Width; // where the engine draws it, see drawRotated in overlay_elements.cpp
+            left -= element.Width; // where the engine draws it, see mouseMovement in overlay_drawing.cpp
         for (var row = 0; row < element.Height; row++)
         {
             var y = top + row;

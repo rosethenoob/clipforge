@@ -19,9 +19,10 @@ constexpr USHORT kFakeVirtualKey = 0xFF;
 constexpr size_t kNoKey = 0;
 
 // Virtual key -> the key code used by input-overlay 5 presets (layout version
-// 508). Presets name keys by virtual key, so a letter lights up where that
-// letter is on the user's keyboard layout. Keypad, left/right modifiers and
-// Enter need the extended flag too and are handled in keyCode().
+// 508). Those numbers are part of the file format. Presets name keys by virtual
+// key, so a letter lights up where that letter is on the user's keyboard
+// layout. Keypad, left/right modifiers and Enter need the extended flag too
+// and are handled in keyCode().
 constexpr std::array<uint8_t, 256> makeKeyTable()
 {
 	std::array<uint8_t, 256> table{};

@@ -33,6 +33,8 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Plays videos in the Library and Sessions. Each version needs its own FFmpeg: scripts\build-flyleaf-ffmpeg.ps1. -->
+    <PackageReference Include="FlyleafLib" Version="3.12.11" />
   </ItemGroup>
 
   <ItemGroup>
@@ -53,6 +55,10 @@
   <ItemGroup>
     <AssemblyMetadata Include="UpdateFeed" Value="$(UpdateFeed)" />
     <EmbeddedResource Include="$(UpdateKey)" LogicalName="ClipForge.UpdateKey.pem" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\third_party\flyleaf-ffmpeg\*.dll" Link="flyleaf\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

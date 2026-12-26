@@ -127,6 +127,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     }
 
     public PlayableMedia Playable => _services.Playable;
+    public void Log(string message) => _services.Log(message);
 
     /// <summary>Smaller copies: the strip at the bottom of the page.</summary>
     public ShareService Share => _services.Share;

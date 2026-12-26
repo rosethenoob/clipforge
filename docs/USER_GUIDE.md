@@ -110,8 +110,14 @@ processor.
 
 ### A clip won't play
 
-Windows is probably missing the codec, usually HEVC or AV1. Install the HEVC or AV1 Video Extensions from the Microsoft
-Store, or open the clip in another player. The file itself is fine.
+The Library and Sessions play H.264, HEVC and AV1 clips as they are.
+
+The Editor can't play AV1, so ClipForge makes a copy that it can. Clips under 5 minutes convert by themselves the first time
+you open them. For longer ones, choose **Convert**. You can stop at any time, and choosing another clip stops it too. The Library
+and Sessions do the same if a clip doesn't open there.
+
+The copy is only for watching and editing here. Your original file isn't changed, and **Copy file**, dragging and exports still use
+it. If a clip still doesn't play, use **Open with…** to open it in another player.
 
 ### An input overlay doesn't show or doesn't react
 

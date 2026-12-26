@@ -37,12 +37,15 @@ public sealed partial class CreditsViewModel
         [
             new("OBS Studio", "Lain Bailey and the OBS Project contributors. ClipForge records with OBS's capture engine.", "GPL-2.0 or later", "https://obsproject.com"),
             new("FFmpeg", "The FFmpeg developers. Makes clips, previews and exports. Windows build by Gyan Doshi.", "GPL-3.0 and LGPL-2.1", "https://ffmpeg.org"),
+            new("Flyleaf", "SuRGeoNix. Plays videos in the Library and Sessions, with a patched FFmpeg.", "LGPL-3.0 or later", "https://github.com/SuRGeoNix/Flyleaf"),
+            new("Vortice and SharpGen", "Amer Koleci, Jeremy Koritzinsky, Alexandre Mutel and contributors. Connect Flyleaf to Direct3D.", "MIT", "https://github.com/amerkoleci/Vortice.Windows"),
+            new("dav1d", "VideoLAN and the dav1d authors. Plays AV1 on PCs whose graphics card can't.", "BSD-2-Clause", "https://code.videolan.org/videolan/dav1d"),
             new("x264", "VideoLAN and the x264 team. Encodes video on the processor.", "GPL-2.0 or later", "https://www.videolan.org/developers/x264.html"),
             new("whisper.cpp", "Georgi Gerganov and contributors. Turns speech into text on your PC, with OpenAI's Whisper models.", "MIT", "https://github.com/ggml-org/whisper.cpp"),
         ]),
         new("Input overlay",
         [
-            new("Input Overlay", "univrsal and contributors. Draws your keys, mouse and controller.", "GPL-2.0", "https://github.com/univrsal/input-overlay"),
+            new("Input Overlay", "univrsal and contributors. The layouts and the idea behind showing your keys, mouse and controller.", "GPL-2.0", "https://github.com/univrsal/input-overlay"),
             new("SDL", "Sam Lantinga and contributors. Reads controllers.", "zlib", "https://www.libsdl.org"),
         ]),
         new("Overlay layouts",

@@ -7,6 +7,7 @@
 
       dist\ClipForge\
         ClipForge.exe + .NET runtime (self-contained, no .NET install needed)
+        flyleaf\                  FFmpeg libraries for the Library and Sessions player
         engine\bin\64bit\clipforge-engine.exe, obs.dll, obs-ffmpeg-mux.exe, ...
         engine\data\...           libobs effects, plugin data
         engine\core\<module>\     OBS modules we load (capture, audio, encoders)
@@ -45,6 +46,9 @@ function Fail($message) { Write-Host $message -ForegroundColor Red; exit 1 }
 if (-not (Test-Path (Join-Path $obsDist 'bin\64bit\clipforge-engine.exe'))) { Fail 'Engine runtime missing. Run scripts\build-obs.ps1 and scripts\build-engine.ps1 first.' }
 $overlay = Join-Path $root 'plugins\input-overlay'
 if (-not (Test-Path (Join-Path $overlay 'presets'))) { Fail 'Input Overlay presets missing. Run scripts\sync-input-overlay.ps1 first.' }
+# The app builds without these and falls back to Windows' player, so a forgotten build would go unnoticed.
+$flyleaf = Join-Path $root 'third_party\flyleaf-ffmpeg'
+if (-not (Test-Path (Join-Path $flyleaf 'avcodec-*.dll')) -or -not (Test-Path (Join-Path $flyleaf 'licenses\*.txt'))) { Fail "Flyleaf's FFmpeg is missing. Run scripts\build-flyleaf-ffmpeg.ps1 first." }
 if (-not $FfmpegDir) {
     $ffmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
     if (-not $ffmpeg) { Fail 'ffmpeg not found on PATH. Install it or pass -FfmpegDir.' }
@@ -67,6 +71,7 @@ Write-Host '==> Publishing the app (self-contained, win-x64)'
 dotnet publish (Join-Path $root 'src\ClipForge.App\ClipForge.App.csproj') -c Release -r win-x64 --self-contained true `
     -p:PublishReadyToRun=true -p:DebugType=none @BuildOptions -o $out --nologo -v q
 if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed.' }
+if (-not (Test-Path (Join-Path $out 'flyleaf\avcodec-*.dll'))) { Fail "Flyleaf's FFmpeg isn't in the published app." }
 
 Write-Host '==> Copying the capture engine and OBS runtime'
 foreach ($part in 'bin', 'data', 'core') {
@@ -126,11 +131,16 @@ Copy-Item (Join-Path $overlay 'LICENSE') (Join-Path $licenses 'Input-Overlay-LIC
 Copy-Item (Join-Path $root 'third_party\sdl3\LICENSE.txt') (Join-Path $licenses 'SDL3-LICENSE-zlib.txt')
 $ffmpegLicense = Join-Path (Split-Path $FfmpegDir) 'LICENSE'
 if (Test-Path $ffmpegLicense) { Copy-Item $ffmpegLicense (Join-Path $licenses 'FFmpeg-LICENSE.txt') }
+# LGPL-3.0 adds to GPL-3.0, so it's only complete together with that text (the FFmpeg-LICENSE.txt above).
+if (-not (Test-Path $ffmpegLicense)) { Fail "The GPL-3.0 text is missing: $ffmpegLicense" }
+Copy-Item (Join-Path $flyleaf 'licenses\*.txt') $licenses
+Copy-Item (Join-Path $PSScriptRoot 'flyleaf-notices.txt') (Join-Path $licenses 'Flyleaf-dependencies-LICENSE-MIT.txt')
 $ffmpegReadme = Join-Path (Split-Path $FfmpegDir) 'README.txt'
 if (Test-Path $ffmpegReadme) { Copy-Item $ffmpegReadme (Join-Path $licenses 'FFmpeg-build-README.txt') }
 if (Test-Path (Join-Path $whisperBin 'LICENSE.whisper.cpp.txt')) { Copy-Item (Join-Path $whisperBin 'LICENSE.whisper.cpp.txt') (Join-Path $licenses 'whisper.cpp-LICENSE-MIT.txt') }
 Copy-Item (Join-Path $root 'docs\LICENSES.md') (Join-Path $licenses 'THIRD-PARTY-NOTICES.md') -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $root 'LICENSE') (Join-Path $licenses 'ClipForge-LICENSE.txt') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $licenses 'ClipForge-LICENSE-GPL-3.0.txt') -ErrorAction Stop
+Copy-Item (Join-Path $root 'LICENSE-GPL-2.0.txt') (Join-Path $licenses 'ClipForge-source-LICENSE-GPL-2.0.txt') -ErrorAction Stop
 Copy-Item (Join-Path $root 'docs\USER_GUIDE.md') (Join-Path $out 'USER_GUIDE.md') -ErrorAction SilentlyContinue
 
 @"
@@ -147,7 +157,7 @@ Instant replay turns on by itself after a few seconds.
   portable.txt next to ClipForge.exe.
 
 USER_GUIDE.md explains everything else. The licenses folder has the open-source
-licenses for OBS Studio, Input Overlay, SDL, FFmpeg, whisper.cpp and the other included components.
+licenses for OBS Studio, Input Overlay, SDL, FFmpeg, Flyleaf, whisper.cpp and the other included components.
 "@ | Set-Content (Join-Path $out 'README.txt') -Encoding utf8
 
 $sizeMb = [int]((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)

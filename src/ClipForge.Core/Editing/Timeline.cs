@@ -17,6 +17,8 @@ public sealed record MediaRef
     public int Height { get; init; }
     public double Fps { get; init; }
     public int AudioTracks { get; init; }
+    /// <summary>Format of the picture as ffmpeg names it ("h264", "av1"); "" in edits from before it was saved.</summary>
+    public string VideoCodec { get; init; } = "";
     /// <summary>Names of the sound tracks as recorded; "" for one without a name, empty for files from before names were saved.</summary>
     public IReadOnlyList<string> TrackTitles { get; init; } = [];
     public bool HasVideo => Kind != MediaKind.Audio;
@@ -25,6 +27,7 @@ public sealed record MediaRef
     public bool Equals(MediaRef? other) =>
         other is not null && Id == other.Id && Path == other.Path && Kind == other.Kind && Name == other.Name && Duration == other.Duration &&
         Width == other.Width && Height == other.Height && Fps.Equals(other.Fps) && AudioTracks == other.AudioTracks &&
+        VideoCodec == other.VideoCodec &&
         TrackTitles.SequenceEqual(other.TrackTitles);
 
     public override int GetHashCode() => HashCode.Combine(Id, Path, Kind, Name, Duration, AudioTracks);

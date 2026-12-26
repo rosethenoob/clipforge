@@ -80,6 +80,9 @@ public sealed partial class SessionsViewModel : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasPreview))] private string _previewStatus = "";
     [ObservableProperty] private string _previewTitle = "";
 
+    /// <summary>Finds or makes the file the player opens, and converts it when Windows can't play it.</summary>
+    public PlaybackLoader PreviewLoader { get; }
+
     public bool HasPreview => PreviewPath is not null || PreviewStatus.Length > 0;
     private int _previewVersion;
 
@@ -147,6 +150,14 @@ public sealed partial class SessionsViewModel : ObservableObject
     {
         _services = services;
         _actions = actions;
+        PreviewLoader = new PlaybackLoader(services.Playable, services.Log, Playback.FlyleafEngine.IsAvailable);
+        PreviewLoader.Changed += () =>
+        {
+            if (PreviewLoader.Step == PlaybackStep.Idle)
+                return; // whoever cleared it sets the page
+            PreviewStatus = PreviewLoader.Message;
+            PreviewPath = PreviewLoader.File;
+        };
         Bookmarks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PreviewMarks));
         Bookmarks.CollectionChanged += (_, _) =>
         {
@@ -346,12 +357,19 @@ public sealed partial class SessionsViewModel : ObservableObject
     {
         if (IsListening)
             StopListening(); // leaving the page shouldn't keep ffmpeg reading a long recording
-        _previewVersion++; // a preview still being prepared is dropped when it finishes
+        NewPreview(); // a preview still being prepared is dropped when it finishes
         PlaysWholeRecording(false);
         PreviewBookmark = null;
         PreviewPath = null;
         PreviewStatus = "";
         PreviewTitle = "";
+    }
+
+    /// <summary>Something else is about to be played: stops getting the last one ready.</summary>
+    private int NewPreview()
+    {
+        PreviewLoader.Clear();
+        return ++_previewVersion;
     }
 
     private void PlaysWholeRecording(bool whole)
@@ -373,12 +391,17 @@ public sealed partial class SessionsViewModel : ObservableObject
     }
 
     /// <summary>The part of a recording a bookmark stands for, cut short at the recording's ends.</summary>
-    private async Task<(double Start, double End)> ClipWindowAsync(MediaTools media, BookmarkItem bookmark, string recording)
+    private async Task<(double Start, double End)> ClipWindowAsync(MediaTools media, BookmarkItem bookmark, string recording) =>
+        ClipWindow(bookmark, await media.ProbeAsync(recording));
+
+    private (double Start, double End) ClipWindow(BookmarkItem bookmark, MediaInfo info)
     {
         var lengths = _services.Settings.Sessions;
-        var info = await media.ProbeAsync(recording);
         return bookmark.Bookmark.ClipWindow(lengths.BookmarkBeforeSeconds, lengths.BookmarkAfterSeconds, info.DurationSeconds);
     }
+
+    private const string CouldntPreview = "Couldn't preview this moment. Use Show in folder to play the recording in another app.";
+    private const string CouldntOpen = "Couldn't open the recording here. Use Show in folder to play it in another app.";
 
     /// <summary>
     /// Plays the same stretch Make a clip would save (see
@@ -391,7 +414,7 @@ public sealed partial class SessionsViewModel : ObservableObject
     {
         if (bookmark is null || Selected is not { IsMissing: false } item || _services.Media is null)
             return;
-        var version = ++_previewVersion;
+        var version = NewPreview();
         PlaysWholeRecording(false);
         PreviewBookmark = bookmark;
         PreviewPath = null;
@@ -399,17 +422,22 @@ public sealed partial class SessionsViewModel : ObservableObject
         PreviewTitle = $"{bookmark.Time}  {bookmark.Label}  ·  This is the part Make a clip saves.";
         try
         {
-            var (start, end) = await ClipWindowAsync(_services.Media, bookmark, item.Session.FilePath);
-            var excerpt = await _services.Playable.GetExcerptAsync(item.Session.FilePath, start, Math.Max(1, end - start));
+            var info = await _services.Media.ProbeAsync(item.Session.FilePath);
             if (version != _previewVersion)
                 return;
-            PreviewStatus = "";
-            PreviewPath = excerpt;
+            var (start, end) = ClipWindow(bookmark, info);
+            await PreviewLoader.LoadAsync(new PlaybackRequest(item.Session.FilePath, info.VideoCodec, info.AudioStreamCount, info.DurationSeconds)
+            {
+                Start = start,
+                Length = Math.Max(1, end - start),
+                PreparingText = "Getting the preview ready…",
+                FailedText = CouldntPreview,
+            });
         }
         catch (Exception ex) when (ex is MediaToolException or InvalidOperationException or IOException)
         {
             if (version == _previewVersion)
-                PreviewStatus = "Couldn't preview this moment. Use Show in folder to play the recording in another app.";
+                PreviewStatus = CouldntPreview;
         }
     }
 
@@ -425,7 +453,7 @@ public sealed partial class SessionsViewModel : ObservableObject
     {
         if (Selected is not { IsMissing: false } item || _services.Media is null)
             return;
-        var version = ++_previewVersion;
+        var version = NewPreview();
         PlaysWholeRecording(true);
         PreviewBookmark = null;
         PreviewPath = null;
@@ -434,18 +462,18 @@ public sealed partial class SessionsViewModel : ObservableObject
         try
         {
             var info = await _services.Media.ProbeAsync(item.Session.FilePath);
-            if (PlayableMedia.NeedsCopy(info.AudioStreamCount))
-                PreviewStatus = "Getting the recording ready. Long sessions take a little while…";
-            var path = await _services.Playable.GetAsync(item.Session.FilePath, info.AudioStreamCount);
             if (version != _previewVersion)
                 return;
-            PreviewStatus = "";
-            PreviewPath = path;
+            await PreviewLoader.LoadAsync(new PlaybackRequest(item.Session.FilePath, info.VideoCodec, info.AudioStreamCount, info.DurationSeconds)
+            {
+                PreparingText = PlayableMedia.NeedsCopy(info.AudioStreamCount) ? "Getting the recording ready. Long sessions take a little while…" : "Getting the recording ready…",
+                FailedText = CouldntOpen,
+            });
         }
         catch (Exception ex) when (ex is MediaToolException or InvalidOperationException or IOException)
         {
             if (version == _previewVersion)
-                PreviewStatus = "Couldn't open the recording here. Use Show in folder to play it in another app.";
+                PreviewStatus = CouldntOpen;
         }
     }
 

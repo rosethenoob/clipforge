@@ -1,6 +1,7 @@
 #include "overlay_source.hpp"
 
 #include <util/base.h>
+#include <util/platform.h>
 
 namespace clipforge::input_overlay {
 
@@ -157,13 +158,14 @@ private:
 
 	void drawElements(const OverlayPicture &picture)
 	{
+		const uint64_t now = os_gettime_ns();
 		gs_effect_t *effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
 		gs_blend_state_push();
 		gs_enable_blending(true);
 		gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA); // premultiplied image
 		while (gs_effect_loop(effect, "Draw")) {
 			for (const Element &element : picture.elements())
-				drawElement(element, effect, picture.texture(), input_, motion_);
+				drawPieces(piecesFor(element, input_, motion_, now), effect, picture.texture());
 		}
 		gs_blend_state_pop();
 	}

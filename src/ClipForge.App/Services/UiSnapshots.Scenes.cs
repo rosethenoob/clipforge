@@ -55,6 +55,8 @@ internal static partial class UiSnapshots
         ("blur", BlurPartsAsync),
         ("sound", SeparateSoundsAsync),
         ("updates", OfferUpdatesAsync),
+        ("av1", PlayAv1Async),
+        ("flyleaf", PlayFlyleafAsync),
     ];
 
     private static async Task SnapScenesAsync(Window window, MainViewModel viewModel, string directory, IReadOnlyCollection<string> only)

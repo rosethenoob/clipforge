@@ -22,7 +22,7 @@ foreach ($folder in 'assets', 'docs', 'engine', 'installer', 'plugins', 'scripts
     robocopy (Join-Path $root $folder) (Join-Path $stage $folder) /E /XD bin obj build __pycache__ TestResults /XF *.user *.pyc /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying $folder failed ($LASTEXITCODE)." }
 }
-Copy-Item (Join-Path $root 'ClipForge.sln'), (Join-Path $root 'Directory.Build.props'), (Join-Path $root 'global.json'), (Join-Path $root '.editorconfig'), (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md'), (Join-Path $root 'CHANGELOG.md') $stage
+Copy-Item (Join-Path $root 'ClipForge.sln'), (Join-Path $root 'Directory.Build.props'), (Join-Path $root 'global.json'), (Join-Path $root '.editorconfig'), (Join-Path $root 'LICENSE'), (Join-Path $root 'LICENSE-GPL-2.0.txt'), (Join-Path $root 'README.md'), (Join-Path $root 'CHANGELOG.md') $stage
 # Working notes that aren't shared. .gitignore keeps the same files out of the GitHub repository.
 foreach ($note in 'ARCHITECTURE', 'CONVENTIONS', 'DESIGN_SYSTEM', 'LIMITATIONS', 'OFFLINE', 'TESTING') {
     Remove-Item (Join-Path $stage "docs\$note.md") -ErrorAction SilentlyContinue
@@ -33,6 +33,12 @@ $personal = [regex]::Escape($env:USERNAME) + '|[a-z]:\\+Users\\+\w'
 $found = Get-ChildItem $stage -Recurse -File | Where-Object { $_.FullName -notlike "$stage\third_party\*" -and $_.Extension -notin '.png', '.ico', '.ps', '.dll', '.lib' } | Select-String -Pattern $personal
 if ($found) { throw "These lines name a person or a user folder. Fix them first:`n$(($found | ForEach-Object { "$($_.Path):$($_.LineNumber)" }) -join "`n")" }
 
+# The LGPL asks for the source of exactly these libraries, so it goes in the zip and isn't only linked to.
+$flyleafSources = @(Get-ChildItem (Join-Path $root 'third_party\flyleaf-sources') -Filter *.zip -ErrorAction SilentlyContinue)
+if ($flyleafSources.Count -ne 3) { throw 'The source of Flyleaf, its FFmpeg and dav1d is missing. Run scripts\build-flyleaf-ffmpeg.ps1 first.' }
+$flyleafSources | Copy-Item -Destination (Join-Path $stage 'third_party')
+$deps = [regex]::Match((Get-Content (Join-Path $obs 'CMakePresets.json') -Raw), '"prebuilt":\s*\{[^{}]*?"version":\s*"([\d-]+)"').Groups[1].Value
+if (-not $deps) { throw "The obs-deps version isn't in OBS's CMakePresets.json." }
 $commit = (git -C $obs rev-parse HEAD)
 if ($LASTEXITCODE -ne 0) { throw 'The OBS source in third_party\obs-src is missing. Run scripts\build-obs.ps1 first.' }
 if (git -C $obs status --porcelain --ignore-submodules) { throw 'The OBS source in third_party\obs-src has changes, so the commit alone would not describe it.' }
@@ -42,7 +48,8 @@ if ($LASTEXITCODE -ne 0) { throw "git archive failed ($LASTEXITCODE)." }
 @"
 ClipForge $version source code
 
-ClipForge is licensed under the GNU GPL, version 2 or later. See LICENSE and docs\LICENSES.md.
+ClipForge's own source code is licensed under the GNU GPL, version 2 (LICENSE-GPL-2.0.txt) or, at your option, any later version.
+The packaged programs are distributed under version 3 (LICENSE), because of the libraries in them. See docs\LICENSES.md.
 
 Included:
   src, engine, tests     ClipForge
@@ -51,9 +58,12 @@ Included:
   third_party\sdl3       SDL 3.2.22, the files the engine is built with
   third_party\obs-studio-source.zip
                          OBS Studio, unchanged, commit $commit
+  third_party\flyleaf-*.zip, ffmpeg-*.zip, dav1d-*.zip
+                         FlyleafLib 3.12.11, the FFmpeg with its author's patches that it plays with, and dav1d 1.5.5, all
+                         unchanged. scripts\build-flyleaf-ffmpeg.ps1 and .sh are how the last two are built.
 
 Not included, with the exact versions used:
-  OBS's dependencies     https://github.com/obsproject/obs-deps (the version is in OBS's buildspec.json).
+  OBS's dependencies     https://github.com/obsproject/obs-deps/tree/$deps
                          Contains FFmpeg, x264, librist, SRT, curl and zlib.
   FFmpeg tools 7.0.1     https://github.com/FFmpeg/FFmpeg/commit/af25a4bfd2
                          Windows build: https://www.gyan.dev/ffmpeg/builds/
